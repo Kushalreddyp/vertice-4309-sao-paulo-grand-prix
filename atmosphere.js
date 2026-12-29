@@ -213,10 +213,85 @@ void main(){
 const mistFS=`#version 300 es
 precision highp float;in float density;out vec4 frag;uniform float night;
 void main(){vec2 d=gl_PointCoord-.5;float k=max(0.,1.-4.*dot(d,d));frag=vec4(vec3(.68,.748,.811)*(1.-.52*night),density*k*k);}`
+const rainVS=`#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 vp;
+uniform vec3 cameraPos,travel;
+uniform vec4 storm; // time, precipitation, integrated wind, night
+uniform vec2 frame;
+uniform float tier;
+out vec2 shape;
+flat out vec4 water;
+vec3 seeds(uint i){
+ uvec3 t=(i+uvec3(127,5987,41243))*uvec3(1597334677u,3812015801u,2798796415u);
+ t=(t^(t>>16u))*2246822519u;
+ return vec3(t^(t>>13u))*(1./4294967296.);
+}
+void main(){
+ // Repeating volumes are anchored to the circuit, never the vehicle.
+ // Only the outer edge wraps and both the old and new samples are transparent there.
+ uint id=uint(gl_InstanceID);
+ vec3 rnd=seeds(id),r=seeds(id+275011u);
+ float band=mod(float(id),4.);
+ float span=band<2.?20.:band<3.?66.:196.;
+ vec3 box=span*vec3(1.,.76,1.);
+ float t=storm.x;
+ float wind=.78+.32*r.y;
+ vec3 delta=vec3(storm.z*.72*wind,-t*(4.25+4.5*r.x),storm.z*.30*wind);
+ vec3 localPos=(fract(rnd+(delta-cameraPos)/box+.5)-.5)*box;
+ vec3 pos=cameraPos+localPos;
+ vec4 center=vp*vec4(pos,1.);
+ float z=center.w,rad=length(localPos);
+ float nearEdge=band<2.?1.24:band<3.?5.:18.;
+ float edge=smoothstep(nearEdge,nearEdge*1.45,rad)*(1.-smoothstep(.34,.49,length(localPos/box)));
+ if(z<.5||abs(center.x)>z*1.08||abs(center.y)>z*1.08||edge<.001){
+   gl_Position=vec4(2.,2.,2.,1.);shape=vec2(0.);water=vec4(0.);return;
+ }
+ vec3 vel=vec3(.72*wind*(2.+1.5*sin(t/11.)),-4.25-4.5*r.x,.30*wind*(2.+1.5*sin(t/11.)))-travel;
+ vec4 motion=vp*vec4(vel,0.);
+ vec2 projected=(motion.xy-center.xy*(motion.w/z))*.5*frame/z;
+ float rate=length(projected);
+ vec2 axis=rate>.001?projected/rate:vec2(0.,-1.);
+ float scale=clamp(frame.y/870.,.78,2.8);
+ float streak=min(rate*(.0012+.0021*r.z),scale*(4.+r.y*4.));
+ float radius=scale*(.82+.59*r.y+min(2.6,5.1/z));
+ float width=radius+.25;
+ float halfLen=width+.49*streak;
+ vec2 q=vec2((gl_VertexID&1)*2-1,(gl_VertexID>>1)*2-1);
+ vec2 shift=axis*q.y*halfLen+vec2(-axis.y,axis.x)*q.x*width;
+ center.xy+=2.*shift*z/frame;
+ gl_Position=center;shape=q;
+ float weight=edge*(.193+.32*r.x)*(.67+.33*storm.y)*tier;
+ weight*=mix(1.,.47,smoothstep(6.,65.,z))*(1.-.32*smoothstep(0.,9.,streak/scale));
+ water=vec4(weight,width/halfLen,r.z,storm.w);
+}`
+const rainFS=`#version 300 es
+precision highp float;
+in vec2 shape;
+flat in vec4 water;
+out vec4 frag;
+void main(){
+ // A water drop has a transparent core, a dark refracted edge and a
+ // sky highlight. Short exposures preserve the bulb at the leading end.
+ float u=shape.y;
+ float x=shape.x/(.83+.15*u);
+ float y=max(0.,abs(u)-1.+water.y)/water.y;
+ float d=x*x+y*y;
+ float head=exp(-5.*(x*x+pow(abs(u-.42),2.)));
+ float rim=exp(-11.*abs(d-.44));
+ float reflection=exp(-12.*abs(x+.31))*smoothstep(-.46,.52,u);
+ float fade=(1.-smoothstep(.02,1.,d))*smoothstep(-1.,-.22,u);
+ vec3 color=mix(vec3(.24,.33,.41),vec3(.74,.84,.92),.49+.36*head+.15*water.z);
+ color+=vec3(.26*reflection+.24*head-.26*rim);
+ color*=1.-water.w*(.51-.24*water.z);
+ frag=vec4(color,fade*water.x*(.54+.42*head+.36*rim+.43*reflection));
+}`
 class FinishPass{
  constructor(g){
   this.g=g;this.lens=makeProgram(g,quadVS,lensFS);this.bloom=makeProgram(g,quadVS,bloomFS)
   this.spray=makeProgram(g,mistVS,mistFS)
+  this.rain=makeProgram(g,rainVS,rainFS)
   this.depth=g.createTexture();this.targets=[5,10].map(unit=>({tex:g.createTexture(),fb:g.createFramebuffer(),unit}))
   this.active=true
  }
@@ -248,9 +323,23 @@ class FinishPass{
   const g=this.g;g.bindFramebuffer(g.FRAMEBUFFER,this.targets[0].fb)
   g.clearColor(.13,.17,.21,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
  }
+ precipitation(vp,eye,wx,clock,quality,w,h,travel){
+  if(wx.rain<=.009)return
+  const g=this.g,p=this.rain
+  const density=[1,.68,.39][quality],amount=Math.sqrt(clamp(wx.rain))
+  g.useProgram(p);g.enable(g.DEPTH_TEST);g.depthMask(false)
+  g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE)
+  g.uniformMatrix4fv(g.getUniformLocation(p,'vp'),false,vp)
+  g.uniform3fv(g.getUniformLocation(p,'cameraPos'),eye)
+  g.uniform3fv(g.getUniformLocation(p,'travel'),travel)
+  g.uniform4f(g.getUniformLocation(p,'storm'),clock,wx.rain,wx.drift,wx.night)
+  g.uniform2f(g.getUniformLocation(p,'frame'),w,h)
+  g.uniform1f(g.getUniformLocation(p,'tier'),(.5+.5*amount)/Math.sqrt(density))
+  g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,Math.ceil(37500*density*amount))
+  g.disable(g.BLEND);g.depthMask(true)
+ }
  end(view,cars,r,cfg,mode,eye){
   let g=this.g,wx=view.weather
-  if(!this.active)return
   if(wx.wet>.075){
    const s=this.spray;g.useProgram(s)
    g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE);g.depthMask(false)
@@ -264,7 +353,16 @@ class FinishPass{
    }
    g.disable(g.BLEND);g.depthMask(true)
   }
+  const elapsed=r.elapsed-this.lastWetTime
+  let travel=[0,0,0]
+  if(this.race===r&&this.oldMode===mode&&this.oldEye&&elapsed>.0001&&elapsed<.25){
+   const velocity=sub(eye,this.oldEye).map(d=>d/elapsed)
+   if(Math.hypot(...velocity)<130)travel=velocity
+  }
+  this.precipitation(view.vp,eye,wx,r.elapsed,cfg.quality,this.w,this.h,travel)
+  if(!this.active){g.useProgram(view.program);return}
   g.disable(g.DEPTH_TEST)
+  g.activeTexture(g.TEXTURE5);g.bindTexture(g.TEXTURE_2D,this.targets[0].tex);g.activeTexture(g.TEXTURE1)
   let glow=this.targets[1];g.bindFramebuffer(g.FRAMEBUFFER,glow.fb);g.viewport(0,0,glow.w,glow.h)
   g.useProgram(this.bloom);g.uniform1i(g.getUniformLocation(this.bloom,'colorMap'),5);g.drawArrays(g.TRIANGLES,0,3)
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.w,this.h)
