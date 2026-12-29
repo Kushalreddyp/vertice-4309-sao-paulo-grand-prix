@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Vértice 4309 · São Paulo Grand Prix</title><meta name="description" content="Race a 22-car field at Interlagos. Choose a team, tune your steering and drive the São Paulo Grand Prix in your browser."><meta name="theme-color" content="#080b12">
+<link rel="preload" as="image" href="garage-3.webp"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23fa2846' d='M19 10H58L45 29H6zm-2 25H48L34 54H4z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script defer src="simulation.js"></script><script defer src="models.js"></script><script defer src="decoder.js"></script><script defer src="garage-models.js"></script><script defer src="atmosphere.js"></script><script defer src="render.js"></script><script defer src="sound.js"></script><script defer src="race.js"></script><meta property="og:title" content="Vértice 4309"><meta property="og:description" content="Choose your team and race a 22-car field through 15 corners at Interlagos in a 3D browser Grand Prix."><meta property="og:image" content="./vertice-4309_og.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="./vertice-4309_og_wide.png"><script defer src="offline.js"></script></head>
+<body class="opening">
+<canvas id="world" hidden></canvas><canvas id="hud" hidden></canvas>
+<div id="opening" aria-label="Vértice 4309 opening sequence">
+  <div class="op-veil"></div>
+  <div class="op-top"><span class="op-badge"><i></i><i></i><i></i></span><span>SÃO PAULO <b>/</b> INTERLAGOS</span></div>
+  <div class="op-title">
+    <div class="op-word">VÉRTICE</div><div class="op-no">4309</div>
+    <div class="op-credit">Developed by <strong>Vértice Racing Studio</strong></div>
+  </div>
+  <div class="op-pulse"><i></i><i></i><i></i><i></i><i></i></div>
+  <button id="op-start" type="button" disabled><span>Press any key to start</span></button>
+  <div class="op-flag"><i></i><i></i><i></i><i></i></div>
+  <div class="op-speed"><b id="op-velocity">000</b> KM/H</div>
+  <div class="op-sting"><div class="op-insignia"><i></i><i></i><i></i></div><strong>Vértice Racing Studio</strong><small id="op-status" role="status">Loading circuit</small></div>
+  <div class="op-slash"></div>
+</div>
+<main id="garage" hidden>
+  <section id="car" aria-label="Selected car">
+    <img id="hero" src="garage-3.webp" alt="Red Bull Racing car in the team studio" fetchpriority="high">
+    <div class="shade"></div>
+    <header><div><div class="caption" id="seat">CONSTRUCTOR 04 / 11</div><h2 id="constructorName">Red Bull Racing</h2></div>
+    <div class="number"><div id="chassis">RB22</div><b id="num">#3</b></div></header>
+    <button type="button" id="inspect" aria-pressed="false" aria-controls="hero" aria-keyshortcuts="E">View power unit</button>
+    <div id="teamPicker"><div class="caption">CHOOSE YOUR TEAM</div><div id="teams" role="group" aria-label="Choose your team"></div></div>
+  </section>
+  <section id="settings"><div class="inner">
+    <div class="caption banner"><i></i> SÃO PAULO &nbsp; / &nbsp; GRAND PRIX</div>
+    <h1>VÉRTICE <em>4309</em></h1>
+    <div class="studio">Developed by <strong>Vértice Racing Studio</strong></div>
+    <div class="meta">INTERLAGOS &nbsp; / &nbsp; 4.309 KM &nbsp; / &nbsp; 15 TURNS</div>
+    <form id="setup" autocomplete="off">
+      <label class="driver">Driver name<input id="driver" maxlength="18" placeholder="Your name" value="Driver" spellcheck="false" aria-label="Driver name"></label>
+      <div id="options"></div>
+      <button id="start" type="submit"><strong>START SESSION</strong><span id="ready">Loading circuit</span></button>
+    </form>
+    <nav><button class="help">Controls</button><button class="sound">Sound on</button><button class="full">Fullscreen</button><button id="saveGame" title="Download a standalone HTML copy">Save offline</button></nav>
+    <div class="caption" id="status" role="status"></div>
+  </div></section>
+</main>
+<div id="recovering" role="status" hidden>Restoring the circuit…</div>
+<section id="broadcast" hidden aria-label="Race information">
+ <div id="timing"><div class="session-title"><span>LAP</span><strong id="lapNo">1 / 5</strong></div><div id="flag" hidden></div><div id="standings"></div></div>
+ <div id="engineer" hidden aria-live="polite"><div><i></i><b id="radioLabel">TEAM RADIO</b><span id="callSign"></span></div><p id="message"></p></div>
+ <div id="dial">
+  <svg viewBox="0 0 180 180" aria-hidden="true"><defs><linearGradient id="revs"><stop stop-color="#25e4a6"/><stop offset=".54" stop-color="#4ec2ff"/><stop offset=".8" stop-color="#ffb93d"/><stop offset="1" stop-color="#ff334b"/></linearGradient></defs>
+  <circle cx="90" cy="90" r="84" fill="#070c17" fill-opacity=".83"/>
+  <g fill="none" stroke-width="6" transform="rotate(131 90 90)">
+   <circle cx="90" cy="90" r="77" stroke="#354153" stroke-dasharray="371 500"/>
+   <circle id="tach" cx="90" cy="90" r="77" stroke="url(#revs)" stroke-dasharray="0 500"/>
+   <circle id="braking" cx="90" cy="90" r="68" stroke-width="3" stroke="#ff3447" stroke-dasharray="0 440"/>
+  </g><circle id="throttle" cx="90" cy="90" r="68" fill="none" stroke-width="3" stroke="#44efad" stroke-dasharray="0 440" transform="translate(180 0) scale(-1 1) rotate(131 90 90)"/></svg>
+  <div id="instruments"><strong id="kph">0</strong><span id="units">KM/H</span><span id="revNo"></span><b id="gear">N</b></div>
+ </div>
+</section>
+<section id="service" hidden aria-label="Pit strategy">
+ <div id="pitReadout"><b id="pitTitle"></b><span id="pitInfo"></span></div>
+ <button id="compound" type="button" title="Change next tyre (3)"></button>
+ <button id="boxNow" type="button" title="Request or cancel a stop (P)"></button>
+</section>
+<section id="conditions" hidden aria-label="Live conditions"><label>Weather<select id="weatherNow"></select></label><label>Time of day<select id="timeNow"></select></label><button id="closeWeather">Done</button></section>
+<aside id="live" hidden><button id="changeWeather" title="Live conditions (V)">Weather</button><button id="cam" title="Camera (C)">Camera</button><button id="skip">Skip formation</button><button id="pause">Pause</button></aside>
+<div id="touch" hidden><div><button data-drive="left" aria-label="Steer left">◀</button><button data-drive="right" aria-label="Steer right">▶</button></div><div><button data-drive="down" class="shift">−</button><button data-drive="up" class="shift">+</button><button data-drive="brake">Brake</button><button data-drive="gas">Gas</button></div></div>
+<dialog id="panel"><div class="caption banner"><i></i> VÉRTICE 4309</div><h2 id="heading"></h2><p id="detail"></p><div id="actions"></div></dialog>
+<noscript>JavaScript is required to run the simulator.</noscript>
+</body></html>

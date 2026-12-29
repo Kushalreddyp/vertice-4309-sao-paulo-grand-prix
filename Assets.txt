@@ -1,0 +1,7 @@
+Vértice 4309
+Circuit surface and sky lighting use Poly Haven CC0 assets.
+Asphalt 02    https://polyhaven.com/a/asphalt_02
+Cloud Layers    https://polyhaven.com/a/cloud_layers
+Titillium Web    Titillium-OFL.txt
+Draco    Draco-LICENSE.txt
+Kloofendal Overcast (Pure Sky)    https://polyhaven.com/a/kloofendal_overcast_puresky

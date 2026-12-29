@@ -1,0 +1,348 @@
+'use strict'
+class Atmosphere {
+ update(r,cfg){
+  const reset=this.race!==r
+  const dt=reset?0:clamp(r.elapsed-this.clock,0,.1),blend=reset?1:1-Math.exp(-2.35*dt)
+  this.clock=r.elapsed;this.race=r
+  let cloud=[.99,.07,.88,.6,clamp(r.raining+.14),.83][cfg.weather],sun=cfg.time===2?1:0,night=cfg.time===3?1:0
+  const values={cloud,sun,night,noon:+(cfg.time===1),morning:+(cfg.time===0),wet:r.wet,rain:r.raining,
+   heat:clamp((r.road-36)/13)*+(cfg.time===1),exposure:night?1.05:sun?.93:1.01-.096*cloud,fog:.00106+cloud*.0016+r.raining*.0049+night*.00098+sun*.00069}
+  for(const k in values)this[k]=reset?values[k]:this[k]+blend*(values[k]-this[k])
+  this.light=norm([.66-.96*this.noon-1.19*this.sun,.33+.625*this.noon-.222*this.sun,-.46+.57*this.noon+1.33*this.sun])
+  // Integral of the simulation wind (2 + 1.5 sin(t/11) m/s).
+  // Two cloud heights drift together even after a replay seek or a camera cut.
+  this.drift=2*r.elapsed+16.5*(1-Math.cos(r.elapsed/11))
+  // Damped head motion integrated independently of display rate.
+  if(reset)this.head=[0,0,0,0,0,0,0,0]
+  const H=this.head,hits=clamp(r.impact*.09),kerb=r.surface===1?clamp(r.p.v/26):0
+  const target=[clamp(r.gy,-4,4)*.012+.032*r.kick,clamp(r.gx,-4,4)*.012-.015*r.brake,clamp(r.gy,-4,4)*.016,-clamp(sample(r.p.s+8+r.p.v*.17).k*2.47+r.steer*.22,-.158,.158)+.03*r.kick]
+  for(let remaining=dt;remaining>0;remaining-=.008){
+   const step=Math.min(.008,remaining)
+   for(let i=0;i<4;i++){
+    let freq=i===3?21:15
+    H[i+4]+=(freq*freq*(target[i]-H[i])-1.66*freq*H[i+4])*step
+    H[i]+=H[i+4]*step
+   }
+  }
+  this.vibe=(Math.sin(r.elapsed*91)+.5*Math.sin(r.elapsed*141))*(.0003+r.p.v*.000009+.008*kerb+.016*hits)
+  return this
+ }
+}
+function makeProgram(g,v,f){
+ const program=g.createProgram()
+ for(const [kind,src] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){
+  const shader=g.createShader(kind);g.shaderSource(shader,src);g.compileShader(shader)
+  if(!g.getShaderParameter(shader,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(shader))
+  g.attachShader(program,shader);g.deleteShader(shader)
+ }
+ g.linkProgram(program)
+ if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program))
+ return program
+}
+const quadVS=`#version 300 es
+out vec2 st;
+void main(){st=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(st*2.-1.,0.,1.);}`
+// Map a camera ray and its linear z to the previous frame's clip space.
+// Invert just the three direction rows (including any off-axis framing).
+function previousProjection(vp,eye,previous){
+ const row=i=>[vp[i],vp[i+4],vp[i+8]]
+ const x=row(0),y=row(1),z=row(3),a=cross(y,z),b=cross(z,x),c=cross(x,y)
+ const det=dot(x,a)
+ if(Math.abs(det)<1e-8)return move()
+ const scale=q=>q.map(v=>v/det)
+ return mul2(previous,matrix(scale(a),scale(b),scale(c),eye))
+}
+const lensFS=`#version 300 es
+precision highp float;
+uniform sampler2D colorMap,glare;
+uniform highp sampler2D linearDepth;
+uniform vec4 state,lens;
+uniform mat4 reprojection;
+uniform vec2 exposureMotion;
+uniform vec2 flow;
+uniform vec4 solarDisc;
+float rangeAt(vec2 q){
+ return .050001/max(2.2e-5,1.000022-texture(linearDepth,q).r);
+}
+// Horizon approximation using opposite samples. Symmetric slopes cancel on the track.
+float occlusion(vec2 uv,vec2 pixel,float z){
+ if(z>49.||state.w<.5)return 1.;
+ float occ=0.,count=state.w>1.5?6.:3.;
+ float size=clamp(z*.072,.025,.59);
+ vec2 rad=pixel*clamp(size/(pixel.y*z),2.,34.);
+ for(int j=0;j<6;j++){
+   if(float(j)>=count)break;
+   float phase=2.4*float(j);
+   vec2 o=rad*vec2(cos(phase),sin(phase))*(.22+.77*float(j)/count);
+   vec2 h=(z-vec2(rangeAt(uv+o),rangeAt(uv-o)))/size;
+   vec2 w=1.-smoothstep(vec2(.9),vec2(3.3),abs(h));
+   occ+=max(0.,dot(clamp(h-.036,-1.,1.),w));
+ }
+ return 1.-clamp(occ*.54/count,0.,.36)*(1.-smoothstep(30.,49.,z));
+}
+
+in vec2 st;out vec4 frag;
+float rnd(vec2 a){return fract(52.982*fract(dot(a,vec2(.06711056,.00583715))));}
+vec3 beads(vec2 uv,float scale,float seed){
+ // Transform the visor into streamline coordinates before advecting.
+ // GL uses upwards-positive texture coordinates. Gravity drains slow beads.
+ float side=sign(uv.x);
+ vec2 q=vec2(log(1.+abs(uv.x)*.81)*side*1.23,uv.y)*scale;
+ float t=state.x,hurry=smoothstep(3.,69.,flow.y);
+ q.y+=t*(.56+.44*seed)-flow.x*(5.4+3.*seed);
+ q.x-=side*flow.x*(.62+seed*.41);
+ vec2 id=floor(q);float h=rnd(id+seed);
+ if(h>state.y*.84)return vec3(0);
+ float age=fract(t*(.34+.45*h)+h*21.);
+ vec2 f=fract(q)-.5+.48*(vec2(rnd(id+3.7),rnd(id+2.1))-.5);
+ f.y-=age*age*.09;
+ f.x-=side*hurry*f.y*(.083+.17*abs(uv.x));
+ f.y/=1.+hurry*(1.36+age);
+ float radius=.03+.108*rnd(id+5.);
+ float d=length(f)/radius;float fade=smoothstep(.0,.13,age)*(1.-smoothstep(.62,1.,age));
+ return vec3(f*(1.-smoothstep(.2,1.09,d))*fade,fade*(exp(-abs(d-.81)*11.)*.28+exp(-length(f/radius+vec2(.31,-.38))*7.)*.79));
+}
+void main(){
+ vec2 p=st-.5, pixel=1./vec2(textureSize(colorMap,0));
+ float rr=dot(p,p);
+ float depth=rangeAt(st);
+ vec2 uv=.5+p*(.991-.028*rr);
+ vec3 drop=vec3(0.);
+ if(state.y>.01&&min(depth,rangeAt(uv))>3.4&&uv.y>.31){
+  vec2 film=vec2((uv.x-.5)*pixel.y/pixel.x,uv.y);
+  drop=beads(film,13.7,.35)+beads(film+vec2(0.,3.),26.5,.71);
+   drop*=smoothstep(.29,.51,uv.y)*(.45+.55*smoothstep(.075,.34,length(p)));
+  vec2 landing=uv+drop.xy*.17;
+  if(rangeAt(landing)>3.4)uv=landing;else drop=vec3(0.);
+ }
+ // Restrict refraction to the heated layer along the road and keep foreground silhouettes sharp.
+ float heat=lens.z*smoothstep(44.,107.,depth)*(1.-smoothstep(370.,820.,depth));
+ heat*=1.-smoothstep(.067,.215,abs(p.y));
+ float turbulence=sin(267.*uv.x+state.x*12.+sin(74.*uv.y)*5.)+.52*sin(171.*uv.x-state.x*17.+872.*uv.y);
+ if(heat>.001){
+   vec2 air=uv+vec2(0.,heat*.00159*turbulence);
+   if(rangeAt(air)>38.)uv=air;
+ }
+ vec4 src=texture(colorMap,uv);
+ float ao=occlusion(uv,pixel,depth);
+ vec3 rgb=src.rgb*ao;
+ // A short shutter opens with speed. Reject foreground taps so the
+ // cockpit and near wheel silhouettes don't smear into the road.
+ float guard=exposureMotion.y;
+ float sceneZ=rangeAt(uv);
+ if(state.z>5.&&exposureMotion.x>0.&&min(depth,sceneZ)>guard&&sceneZ<1100.){
+   float speed=smoothstep(5.,60.,state.z);
+   vec4 last=reprojection*vec4((2.*uv-1.)*sceneZ,sceneZ,1.);
+   vec2 vel=(last.xy/max(.2,last.w)*.5+.5-uv)*exposureMotion.x;
+   float travel=length(vel/pixel);
+   vel*=min(1.,(state.w<.5?6.:15.)/max(.01,travel))*step(.2,last.w);
+   float count=state.w>1.5?4.:state.w>.5?3.:1.;
+   vec3 sum=src.rgb;float weight=1.;
+   for(int k=1;k<=4;k++){
+    if(float(k)>count)break;
+    vec2 delta=vel*float(k)/count;
+    float w=.95-.44*float(k)/count;
+    for(int signDir=-1;signDir<=1;signDir+=2){
+     vec2 pos=uv+delta*float(signDir);
+     float tapZ=rangeAt(pos);
+     float tap=w*smoothstep(guard-.25,guard+.35,tapZ)*smoothstep(.4,.82,tapZ/sceneZ);
+     sum+=texture(colorMap,pos).rgb*tap;weight+=tap;
+    }
+   }
+   rgb=mix(rgb,ao*sum/weight,speed*.94);
+ }
+ vec2 dd=vec2(1.35)/vec2(textureSize(glare,0));
+ vec3 b=texture(glare,uv).rgb*2.;
+ b+=texture(glare,uv+dd).rgb+texture(glare,uv-dd).rgb;
+ b+=texture(glare,uv+vec2(dd.x,-dd.y)).rgb+texture(glare,uv-vec2(dd.x,-dd.y)).rgb;
+ rgb+=b*(.115+.148*lens.x+.062*lens.y);
+ rgb=mix(rgb,vec3(dot(rgb,vec3(.21,.72,.07))),lens.w*.115);
+ // Sample the actual projection of the sun. A five-tap footprint eases the
+ // transition behind a bridge, the halo and trackside trees.
+ if(solarDisc.z>0.){
+   vec2 sunPos=solarDisc.xy;
+   vec2 dx=vec2(.004*pixel.x/pixel.y,0.),dy=vec2(0.,.004);
+   float vis=step(.999999,texture(linearDepth,sunPos).r)*.36;
+   vis+=.16*(step(.999999,texture(linearDepth,sunPos+dx).r)+step(.999999,texture(linearDepth,sunPos-dx).r)
+            +step(.999999,texture(linearDepth,sunPos+dy).r)+step(.999999,texture(linearDepth,sunPos-dy).r));
+   float energy=solarDisc.z*vis*smoothstep(.77,.98,texture(colorMap,sunPos).r);
+   vec2 delta=(uv-sunPos)*vec2(pixel.y/pixel.x,1.);
+   float r=length(delta);
+   vec3 warm=mix(vec3(1.,.93,.78),vec3(1.,.57,.29),lens.y);
+   rgb*=1.-.051*energy;
+   rgb+=warm*energy*(.19*exp(-r*9.)+.036*exp(-r*2.3)+.074*exp(-abs(delta.y)*260.-r*6.));
+ }
+ rgb*=1.-.027*solarDisc.w;
+ vec3 linearA=texture(colorMap,uv+pixel*vec2(1.,1.)).rgb;
+ vec3 linearB=texture(colorMap,uv-pixel*vec2(1.,1.)).rgb;
+ vec3 linearC=texture(colorMap,uv+pixel*vec2(-1.,1.)).rgb;
+ vec3 linearD=texture(colorMap,uv+pixel*vec2(1.,-1.)).rgb;
+ vec3 avg=(linearA+linearB+linearC+linearD)*.25;
+ float contrast=length(avg-src.rgb);
+ rgb+=(avg-src.rgb)*smoothstep(.11,.55,contrast)*.33;
+ rgb+=drop.z*(.30+.35*rgb);
+ // Film response with separate toe and highlight rolloff after the optical pass.
+ float l=dot(rgb,vec3(.2126,.7152,.0722));
+ rgb=mix(vec3(l),rgb,.957);
+ rgb=(rgb-.435)*1.077+.435+vec3(.008,.011,.017)*pow(clamp(1.-l,0.,1.),3.);
+ rgb+=vec3(.011,.003,-.008)*l*l;
+ rgb+=(rnd(st/pixel)-.5)*.006;
+ rgb*=1.-(.23+.32*lens.y)*rr;
+ frag=vec4(rgb,1.);
+}`
+const bloomFS=`#version 300 es
+precision highp float;
+uniform sampler2D colorMap;in vec2 st;out vec4 frag;
+vec3 emission(vec2 at){vec4 c=texture(colorMap,at);return c.rgb*c.a;}
+void main(){
+ vec2 p=1./vec2(textureSize(colorMap,0));
+ frag=vec4((emission(st-p)+emission(st+p)+emission(st+vec2(p.x,-p.y))+emission(st+vec2(-p.x,p.y)))*.25,1.);
+}`
+const mistVS=`#version 300 es
+uniform mat4 vp;uniform vec4 plume;uniform mat4 car;
+out float density;
+float h(float n){return fract(sin(n)*436.332);}
+void main(){
+ float id=float(gl_VertexID),age=fract(h(id*3.17)+plume.x*(1.13+h(id)*.79));
+ float w=h(id*6.67),side=mod(id,2.)*2.-1.;
+ vec3 p=vec3(side*(.753+age*age*2.)+(w-.5)*age*2.3,.18+age*(.55+h(id*.287)*2.6),-1.83-age*min(15.,plume.z*.29));
+ gl_Position=vp*car*vec4(p,1.);
+ gl_PointSize=clamp(plume.w*(.024+age*.44)/max(1.,gl_Position.w),1.,64.);
+ density=plume.y*(1.-age)*.46;
+}`
+const mistFS=`#version 300 es
+precision highp float;in float density;out vec4 frag;uniform float night;
+void main(){vec2 d=gl_PointCoord-.5;float k=max(0.,1.-4.*dot(d,d));frag=vec4(vec3(.68,.748,.811)*(1.-.52*night),density*k*k);}`
+class FinishPass{
+ constructor(g){
+  this.g=g;this.lens=makeProgram(g,quadVS,lensFS);this.bloom=makeProgram(g,quadVS,bloomFS)
+  this.spray=makeProgram(g,mistVS,mistFS)
+  this.depth=g.createTexture();this.targets=[5,10].map(unit=>({tex:g.createTexture(),fb:g.createFramebuffer(),unit}))
+  this.active=true
+ }
+ resize(w,h){
+  if(this.w===w&&this.h===h)return
+  this.w=w;this.h=h;this.active=true;const g=this.g
+  for(let a of this.targets){
+   const down=a.unit===5?1:4
+   a.w=Math.max(1,Math.ceil(w/down));a.h=Math.max(1,Math.ceil(h/down))
+   g.activeTexture(g.TEXTURE0+a.unit);g.bindTexture(g.TEXTURE_2D,a.tex)
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,a.w,a.h,0,g.RGBA,g.UNSIGNED_BYTE,null)
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+   for(let k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE)
+   g.bindFramebuffer(g.FRAMEBUFFER,a.fb);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,a.tex,0)
+   if(down===1){
+    g.activeTexture(g.TEXTURE15);g.bindTexture(g.TEXTURE_2D,this.depth)
+    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST)
+    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST)
+    for(let k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE)
+    g.texImage2D(g.TEXTURE_2D,0,g.DEPTH_COMPONENT24,w,h,0,g.DEPTH_COMPONENT,g.UNSIGNED_INT,null)
+    g.framebufferTexture2D(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.TEXTURE_2D,this.depth,0)
+   }
+   if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)this.active=false
+  }
+  g.activeTexture(g.TEXTURE1);g.bindFramebuffer(g.FRAMEBUFFER,null)
+ }
+ begin(){
+  if(!this.active)return
+  const g=this.g;g.bindFramebuffer(g.FRAMEBUFFER,this.targets[0].fb)
+  g.clearColor(.13,.17,.21,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
+ }
+ end(view,cars,r,cfg,mode,eye){
+  let g=this.g,wx=view.weather
+  if(!this.active)return
+  if(wx.wet>.075){
+   const s=this.spray;g.useProgram(s)
+   g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE);g.depthMask(false)
+   g.uniformMatrix4fv(g.getUniformLocation(s,'vp'),false,view.vp);g.uniform1f(g.getUniformLocation(s,'night'),wx.night)
+   for(let a of cars){
+    if(a.v<3||a===r.p&&mode<3||Math.abs(local(a.s-r.p.s))>105)continue
+    const strength=clamp(a.v/36)*r.water[r.cell(a.s,a.d)]*(a===r.p?.56:1)
+    g.uniformMatrix4fv(g.getUniformLocation(s,'car'),false,a.mat)
+    g.uniform4f(g.getUniformLocation(s,'plume'),r.elapsed+a.id*12.9,strength,a.v,this.h)
+    g.drawArrays(g.POINTS,0,Math.ceil([282,174,75][cfg.quality]*Math.sqrt(strength)))
+   }
+   g.disable(g.BLEND);g.depthMask(true)
+  }
+  g.disable(g.DEPTH_TEST)
+  let glow=this.targets[1];g.bindFramebuffer(g.FRAMEBUFFER,glow.fb);g.viewport(0,0,glow.w,glow.h)
+  g.useProgram(this.bloom);g.uniform1i(g.getUniformLocation(this.bloom,'colorMap'),5);g.drawArrays(g.TRIANGLES,0,3)
+  g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.w,this.h)
+  let f=this.lens;g.useProgram(f)
+  g.uniform1i(g.getUniformLocation(f,'colorMap'),5);g.uniform1i(g.getUniformLocation(f,'glare'),10)
+  g.uniform1i(g.getUniformLocation(f,'linearDepth'),15)
+  if(this.race!==r){this.race=r;this.waterTime=0;this.lastWetTime=r.elapsed}
+  const dt=r.elapsed-this.lastWetTime
+  const continuous=this.oldVP&&this.oldMode===mode&&dt>0&&dt<.13&&
+   Math.hypot(...sub(eye,this.oldEye))<Math.max(2,dt*125)&&dot(this.oldForward,[view.vp[3],view.vp[7],view.vp[11]])>.94
+  const reproj=continuous?previousProjection(view.vp,eye,this.oldVP):move()
+  g.uniformMatrix4fv(g.getUniformLocation(f,'reprojection'),false,reproj)
+  g.uniform2f(g.getUniformLocation(f,'exposureMotion'),continuous?Math.min(.7,.0065/dt):0,mode===3?10.6:3.4)
+  this.oldVP=view.vp.slice();this.oldEye=eye.slice();this.oldMode=mode
+  this.oldForward=[view.vp[3],view.vp[7],view.vp[11]]
+  const speed=clamp(r.p.v/70,0,1.4)
+  this.waterTime+=clamp(r.elapsed-this.lastWetTime,0,.12)*speed*(.81+.19*speed)
+  g.uniform2f(g.getUniformLocation(f,'flow'),this.waterTime,r.p.v)
+  this.lastWetTime=r.elapsed
+  // A direction has no translation component. Project it with the actual camera including roll.
+  const vp=view.vp,L=wx.light,at=i=>vp[i]*L[0]+vp[i+4]*L[1]+vp[i+8]*L[2]
+  const facing=at(3),sx=.5+.5*at(0)/Math.max(.001,facing),sy=.5+.5*at(1)/Math.max(.001,facing)
+  const edge=clamp(Math.min(sx,sy,1-sx,1-sy)*24)
+  const light=(1-wx.night)*(1-wx.rain)*(1-wx.cloud*.9)*clamp(facing*3)
+  g.uniform4f(g.getUniformLocation(f,'solarDisc'),sx,sy,light*edge,light*clamp(facing)**2)
+  g.uniform4f(g.getUniformLocation(f,'state'),r.elapsed,mode===0?wx.rain:0,mode===4||r.pit?0:Math.abs(r.p.v),cfg.quality===0?2:cfg.quality===1&&(view.autoScale||1)>.79?1:0)
+  g.uniform4f(g.getUniformLocation(f,'lens'),wx.night,wx.sun,(1-clamp(wx.wet*6))*(1-clamp(wx.cloud*1.9))*wx.heat,wx.cloud)
+  g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);g.useProgram(view.program)
+ }
+}
+// Pit service timing from the 500 Hz simulation. The crew works at a fixed world-space box.
+function serviceCrew(view,r,t,shadowsOnly=false){
+ const b=r.pitRun
+ if(!r.pit||!b||Math.abs(local(r.p.s)-r.boxAt)>46)return
+ const anchor=road(r.boxAt,14.1),key='crew'+t+'_',dist=r.boxAt-local(r.p.s)
+ const progress=x=>{x=clamp(x);return x*x*(3-2*x)}
+ const contacts=[]
+ const time=b.serviceTime||0,open=progress((5-Math.abs(dist))/4),clear=b.total?progress((b.time-b.total+.46)/.42):0
+ function crew(x,z,angle,crouch,reach,tool=false){
+  const knee=.39+crouch*.82,k=.38*Math.cos(knee)+.446*Math.cos(knee*.91)+.013
+  const hips=mul(anchor,move(x,k,z),ry(angle))
+  if(!shadowsOnly)contacts.push(mul(anchor,move(x,.013,z)))
+  let lean=-.13-.47*crouch-.2*reach
+  let chest=mul(hips,rx(lean),move(0,-.839,0))
+  view.draw(key+0,chest)
+  for(let side of [-1,1]){
+    const leg=mul(hips,move(side*.119,0,side*.077),ry(-side*.24),rx(knee))
+    view.draw(key+1,leg);view.draw(key+2,mul(leg,move(0,-.38),rx(-1.91*knee)))
+    let arm=mul(chest,move(side*.209,1.318,0),rx(-lean+.04+.37*reach),rz(-side*.18))
+    view.draw(key+5,arm)
+    const flex=.35-.46*reach+.026*Math.sin(r.elapsed*6+x+side)
+    view.draw(key+(side<0?3:tool?4:6),mul(arm,move(0,-.28,.051),rx(flex)))
+  }
+ }
+ const swing=progress((time-.33)/.48),seat=progress((time-.9)/.62)
+ for(let i=0;i<4;i++){
+  const side=i%2?1:-1,front=i<2,z=front?1.853:-1.547,X=front?.81:.7625
+  const gun=progress((time-.09)/.18)-progress((time-.32)/.16)+progress((time-1.43)/.14)-progress((time-1.84)/.19)
+  const reach=clamp(gun+.32*open)*(1-clear)
+  crew(side*(2.08-.42*reach+.22*clear),z+.04,side*1.571,.84+.15*reach,reach,true)
+  const a=progress((time-.48)/.56),h=progress((time-.86)/.55)
+  crew(side*(1.54+.57*a+.33*clear),z-.77-.27*a,side*2.26,.84-.25*a,open*(1-a))
+  crew(side*(2.03-.44*h+.49*clear),z+.82+.36*(1-h),side*.82,.7+.2*h,.84*h*(1-clear))
+  const drawTyre=(compound,offset,along,height,tilt)=>view.draw('tyre'+(+!front)+compound+'0',mul(anchor,move(side*(X+offset),.355+height,z+along),ry(side*tilt),rx(tilt*2)))
+  if(time>.33)drawTyre(b.old,.72*swing+.29*a,-1.21*a,b.lift+.095*swing,.69*a)
+  if(!b.fitted)drawTyre(b.fresh,.72*(1-seat)+.18*(1-h),1.19*(1-h),b.lift+.105*(1-seat),-.42*(1-h))
+ }
+ for(let sign of [-1,1]){
+  const front=sign>0,enter=front?1:progress((time+.01)/.23),away=front?clear:1-enter
+  let jack=mul(anchor,move(away*1.41,0,sign*((front?2.84:2.42)+.31*away)),ry(front?-.51*away:Math.PI))
+  view.draw('jack',jack)
+  crew(1.5*away,sign*((front?3.93:3.49)+away*.12),front?0:Math.PI,.28+.38*open,.5+.34*open)
+ }
+ if(b.repair>0)for(let side of [-1,1])crew(side*(1.55+.44*clear),2.93,side*1.3,.8,open*(1-clear)*(.84+.12*Math.sin(time*15)),true)
+ if(contacts.length){
+  const g=view.g
+  g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE);g.depthMask(false)
+  for(let m of contacts)view.draw('contact',m)
+  g.disable(g.BLEND);g.depthMask(true)
+ }
+}
