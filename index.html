@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Vértice 4309 · São Paulo Grand Prix</title><meta name="description" content="Race a 22-car field at Interlagos. Choose a team, tune your steering and drive the São Paulo Grand Prix in your browser."><meta name="theme-color" content="#080b12">
-<link rel="preload" as="image" href="garage-3.webp"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23fa2846' d='M19 10H58L45 29H6zm-2 25H48L34 54H4z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
-<script defer src="simulation.js"></script><script defer src="models.js?track=511"></script><script defer src="decoder.js"></script><script defer src="garage-models.js"></script><script defer src="atmosphere.js?track=511"></script><script defer src="render.js?track=511b"></script><script defer src="sound.js"></script><script defer src="race.js"></script><meta property="og:title" content="Vértice 4309"><meta property="og:description" content="Choose your team and race a 22-car field through 15 corners at Interlagos in a 3D browser Grand Prix."><meta property="og:image" content="./vertice-4309_og.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="./vertice-4309_og_wide.png"><script defer src="offline.js?track=511"></script></head>
+<link rel="preload" as="image" href="garage-3-uhd.jpg"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23fa2846' d='M19 10H58L45 29H6zm-2 25H48L34 54H4z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?reel=44">
+<script defer src="simulation.js"></script><script defer src="models.js?track=511"></script><script defer src="decoder.js"></script><script defer src="garage-models.js"></script><script defer src="atmosphere.js?reel=44"></script><script defer src="render.js?reel=44"></script><script defer src="sound.js"></script><script defer src="race.js?reel=44"></script><meta property="og:title" content="Vértice 4309"><meta property="og:description" content="Choose your team and race a 22-car field through 15 corners at Interlagos in a 3D browser Grand Prix."><meta property="og:image" content="./vertice-4309_og.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="./vertice-4309_og_wide.png"><script defer src="offline.js?reel=44"></script></head>
 <body class="opening">
 <canvas id="world" hidden></canvas><canvas id="hud" hidden></canvas>
 <div id="opening" aria-label="Vértice 4309 opening sequence">
@@ -21,11 +21,12 @@
 </div>
 <main id="garage" hidden>
   <section id="car" aria-label="Selected car">
-    <img id="hero" src="garage-3.webp" alt="Red Bull Racing car in the team studio" fetchpriority="high">
+    <img id="hero" src="garage-3-uhd.jpg" alt="Red Bull Racing car in the team studio" fetchpriority="high">
     <div class="shade"></div>
     <header><div><div class="caption" id="seat">CONSTRUCTOR 04 / 11</div><h2 id="constructorName">Red Bull Racing</h2></div>
     <div class="number"><div id="chassis">RB22</div><b id="num">#3</b></div></header>
-    <button type="button" id="inspect" aria-pressed="false" aria-controls="hero" aria-keyshortcuts="E">View power unit</button>
+    <div class="showcase-tools"><button type="button" id="watch" aria-haspopup="dialog"><svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true"><path d="M1 0 11 6 1 12Z" fill="currentColor"/></svg> Watch trailer</button>
+    <button type="button" id="inspect" aria-pressed="false" aria-controls="hero" aria-keyshortcuts="E">View power unit</button></div>
     <div id="teamPicker"><div class="caption">CHOOSE YOUR TEAM</div><div id="teams" role="group" aria-label="Choose your team"></div></div>
   </section>
   <section id="settings"><div class="inner">
@@ -65,6 +66,7 @@
 <section id="conditions" hidden aria-label="Live conditions"><label>Weather<select id="weatherNow"></select></label><label>Time of day<select id="timeNow"></select></label><button id="closeWeather">Done</button></section>
 <aside id="live" hidden><button id="changeWeather" title="Live conditions (V)">Weather</button><button id="cam" title="Camera (C)">Camera</button><button id="skip">Skip formation</button><button id="pause">Pause</button></aside>
 <div id="touch" hidden><div><button data-drive="left" aria-label="Steer left">◀</button><button data-drive="right" aria-label="Steer right">▶</button></div><div><button data-drive="down" class="shift">−</button><button data-drive="up" class="shift">+</button><button data-drive="brake">Brake</button><button data-drive="gas">Gas</button></div></div>
+<dialog id="cinema" aria-label="Vértice 4309 cinematic trailer"><button id="exitFilm" aria-label="Close trailer">×</button><video id="raceFilm" controls playsinline preload="none" aria-label="Vértice 4309 at Interlagos, cinematic gameplay trailer"></video></dialog>
 <dialog id="panel"><div class="caption banner"><i></i> VÉRTICE 4309</div><h2 id="heading"></h2><p id="detail"></p><div id="actions"></div></dialog>
 <noscript>JavaScript is required to run the simulator.</noscript>
 </body></html>

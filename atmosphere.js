@@ -61,6 +61,7 @@ uniform mat4 reprojection;
 uniform vec2 exposureMotion;
 uniform vec2 flow;
 uniform vec4 solarDisc;
+uniform float openingPass;
 float rangeAt(vec2 q){
  return .050001/max(2.2e-5,1.000022-texture(linearDepth,q).r);
 }
@@ -155,7 +156,7 @@ void main(){
  vec3 b=texture(glare,uv).rgb*2.;
  b+=texture(glare,uv+dd).rgb+texture(glare,uv-dd).rgb;
  b+=texture(glare,uv+vec2(dd.x,-dd.y)).rgb+texture(glare,uv-vec2(dd.x,-dd.y)).rgb;
- rgb+=b*(.115+.148*lens.x+.062*lens.y);
+ rgb+=b*(.115+.148*lens.x+.062*lens.y)*(1.-openingPass*.41);
  rgb=mix(rgb,vec3(dot(rgb,vec3(.21,.72,.07))),lens.w*.115);
  // Sample the actual projection of the sun. A five-tap footprint eases the
  // transition behind a bridge, the halo and trackside trees.
@@ -179,7 +180,11 @@ void main(){
  vec3 linearD=texture(colorMap,uv+pixel*vec2(1.,-1.)).rgb;
  vec3 avg=(linearA+linearB+linearC+linearD)*.25;
  float contrast=length(avg-src.rgb);
- rgb+=(avg-src.rgb)*smoothstep(.11,.55,contrast)*.33;
+ rgb+=(avg-src.rgb)*smoothstep(.11,.55,contrast)*mix(.33,.155,openingPass);
+ if(openingPass>.5){
+   vec3 detail=clamp(src.rgb-avg,vec3(-.089),vec3(.089));
+   rgb+=detail*.32*(1.-smoothstep(.28,.72,contrast));
+ }
  rgb+=drop.z*(.30+.35*rgb);
  // Film response with separate toe and highlight rolloff after the optical pass.
  float l=dot(rgb,vec3(.2126,.7152,.0722));
@@ -369,6 +374,7 @@ class FinishPass{
   let f=this.lens;g.useProgram(f)
   g.uniform1i(g.getUniformLocation(f,'colorMap'),5);g.uniform1i(g.getUniformLocation(f,'glare'),10)
   g.uniform1i(g.getUniformLocation(f,'linearDepth'),15)
+  g.uniform1f(g.getUniformLocation(f,'openingPass'),mode===5?1:0)
   if(this.race!==r){this.race=r;this.waterTime=0;this.lastWetTime=r.elapsed}
   const dt=r.elapsed-this.lastWetTime
   // The pit camera (4) and opening film (5) always use a sharp frame.

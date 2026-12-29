@@ -29,7 +29,7 @@ body.opening{overflow:hidden;background:#05070b}
 #opening{--scarlet:#ff243e;position:fixed;inset:0;isolation:isolate;z-index:7;overflow:hidden;color:white;touch-action:manipulation;user-select:none;cursor:default;font-family:"Segoe UI",Arial,sans-serif}
 #opening:before,#opening:after{content:'';height:4.2%;width:100%;background:#04060a;position:absolute;left:0;z-index:2}
 #opening:before{top:0}#opening:after{bottom:0}
-.op-veil{position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,6,12,.96),rgba(4,7,14,.74) 25%,transparent 61%),linear-gradient(#03060ccd,transparent 31%,transparent 63%,#03060cda 97%)}
+.op-veil{position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,6,12,.91),rgba(4,7,14,.62) 25%,transparent 56%),linear-gradient(#03060ccd,transparent 31%,transparent 63%,#03060cda 97%)}
 .op-top,.op-speed,.op-flag,.op-credit,.op-sting,.op-insignia,.op-badge,.op-pulse{display:flex;align-items:center}
 .op-top,.op-speed,.op-credit,.op-sting small{font:700 clamp(11px,1.08vw,22px)/1.2 Consolas,monospace;letter-spacing:.09em;text-transform:uppercase}
 .op-top,.op-flag,.op-speed,.op-pulse,#op-start,.op-title{position:absolute}
@@ -302,3 +302,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #inspect{position:absolute;right:5%;bottom:calc(7% + 76px);padding:.58rem .9rem;background:#111b29df;color:#fff;border:1px solid #8396ae80;border-radius:4px;font-size:12px;font-weight:650;letter-spacing:.065em;text-transform:uppercase;cursor:pointer}
 #inspect:hover,#inspect:focus-visible,#inspect[aria-pressed=true]{border-color:var(--accent);background:#18283c}
 @media(max-width:860px),(max-aspect-ratio:11/10){#inspect{bottom:calc(3% + 58px);right:4%;font-size:10px;padding:.45rem .65rem}}
+
+.showcase-tools{position:absolute;right:5%;bottom:calc(7% + 76px);display:flex;gap:.6rem;align-items:center;z-index:1}
+.showcase-tools #inspect,#watch{position:static;display:inline-flex;align-items:center;justify-content:center;gap:.56em;font:700 .78rem/1.1 "Segoe UI",Arial,sans-serif;letter-spacing:.055em;text-transform:uppercase;cursor:pointer;padding:.75em 1em;min-height:36px;border-radius:4px;white-space:nowrap}
+#watch{background:#ee1738;color:#fff;border:1px solid #ff425a}
+#watch:hover,#watch:focus-visible{background:#ff2e47}
+#cinema{width:min(96vw,205vh);max-width:none;border:none;padding:0;margin:auto;background:#000;border-radius:4px;overflow:hidden;box-shadow:0 24px 88px #000b}
+#cinema::backdrop{background:#01040be8}
+#raceFilm{display:block;width:100%;aspect-ratio:40/17;max-height:88dvh;object-fit:contain;background:#000}
+#exitFilm{position:absolute;padding:0;display:grid;place-items:center;right:1rem;top:.8rem;width:38px;height:38px;border-radius:50%;font:normal 28px/1 Arial;color:white;border:1px solid #fff7;background:#080b12a8;cursor:pointer;z-index:2}
+@media(max-width:860px),(max-aspect-ratio:11/10){.showcase-tools{bottom:calc(3% + 58px);right:4%;gap:.32rem}.showcase-tools #inspect,#watch{font-size:.68rem;padding:.58em .73em;min-height:30px}}
+@media(max-width:530px){#car{height:clamp(315px,75vw,405px)}.showcase-tools{bottom:calc(3% + 65px);left:4%;right:auto}#exitFilm{right:.45rem;top:.42rem;width:32px;height:32px}}

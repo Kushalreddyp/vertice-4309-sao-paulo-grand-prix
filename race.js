@@ -67,7 +67,7 @@ $('inspect').onclick=()=>{
  if($('inspect').getAttribute('aria-pressed')==='true'){pick(cfg.team);return}
  $('inspect').setAttribute('aria-pressed','true')
  $('inspect').textContent='Return to car'
- $('hero').src=raceAsset('power-unit.webp')
+ $('hero').src=raceAsset('power-unit-uhd.jpg')
  $('hero').alt='V6 power unit with exposed turbocharger, exhaust manifolds and intake plenum'
  $('seat').textContent='ENGINE STUDY   /   V6'
  $('constructorName').textContent='Turbo hybrid'
@@ -77,7 +77,7 @@ $('inspect').onclick=()=>{
 function pick(i){
  $('inspect').setAttribute('aria-pressed','false')
  $('inspect').textContent='View power unit'
- cfg.team=i;$('opt-team').value=i;$('hero').src='garage-'+i+'.webp';$('hero').alt=teams[i]+' car in the team studio'
+ cfg.team=i;$('opt-team').value=i;$('hero').src='garage-'+i+'-uhd.jpg';$('hero').alt=teams[i]+' car in the team studio'
  $('seat').textContent='CONSTRUCTOR '+String(i+1).padStart(2,'0')+' / 11';$('constructorName').textContent=teams[i];$('chassis').textContent=chassis[i];$('num').textContent='#'+numbers[seats[i]]
  document.body.style.setProperty('--accent',palette[i]);[...$('teams').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
 }
@@ -129,7 +129,7 @@ function pause(){
 function resume(){phase='play';previous=performance.now();if(!muted)sound.init()}
 const cmd={KeyQ:'down',KeyE:'up',ShiftLeft:'up',ControlLeft:'down',KeyF:'aero',KeyR:'attack',KeyP:'pit',Digit1:'diff',Digit2:'map',Digit3:'tyre',Backspace:'rescue',BracketLeft:'left',BracketRight:'right',Enter:'go'}
 window.addEventListener('keydown',e=>{
- if(panel.open)return
+ if(panel.open||$('cinema').open||e.target===$('watch'))return
  const c=e.code
  if(phase==='play'&&c==='KeyV'&&!e.repeat){toggleConditions();return}
  if(phase==='play'&&!$('conditions').hidden){
@@ -395,6 +395,16 @@ world.addEventListener('webglcontextrestored',async()=>{
  }
 })
 // Opening sequence. All motion is sampled from the circuit. It has no connection to the player's race or profile.
+const cinema=$('cinema'),reel=$('raceFilm')
+$('watch').onclick=()=>{
+ cinema.showModal()
+ if(!reel.hasAttribute('src'))reel.src=raceAsset('trailer.mp4')
+ reel.currentTime=0;reel.muted=muted
+ reel.play().catch(()=>{})
+}
+$('exitFilm').onclick=()=>cinema.close()
+cinema.onclose=()=>{reel.pause();$('watch').focus()}
+cinema.addEventListener('click',e=>{if(e.target===cinema)cinema.close()})
 const opening=$('opening'),promptStart=$('op-start')
 let introRace=null,startedAt=null,heldStart='',introPad=false,changing=false
 const flags=[...opening.querySelectorAll('.op-flag i')]
@@ -453,8 +463,8 @@ function drawOpening(r,options,now){
  }
  if(frameSamples>0&&now-lastDraw<15)return
  lastDraw=now
- options.quality=slowFrames>1||frameSamples<2?2:1
- options.filmScale=slowFrames>3?.53:1
+ options.quality=slowFrames>3?1:0
+ options.filmScale=slowFrames>3?1:slowFrames>1?1.12:1.34
  visual.render(r,options,5)
  pendingFrame=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush()
 }

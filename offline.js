@@ -21,20 +21,20 @@ document.getElementById('saveGame').onclick=async function(){
   const [html,css,script,images,atlas,track,parts,extras,license]=await Promise.all([
    textFile('./'),textFile('style.css'),
    Promise.all(['simulation','models','render','sound','race'].map(f=>textFile(f+'.js'))),
-   Promise.all(Array.from({length:11},(_,j)=>dataFile('garage-'+j+'.webp'))),
+   Promise.all(Array.from({length:11},(_,j)=>dataFile('garage-'+j+'-uhd.jpg'))),
    dataFile('atlas.png'),dataFile('circuit.bin'),
-   Promise.all(['power-unit.webp','overcast.webp','clouds.webp','surface.webp','landscape.png','draco_decoder.wasm','wheel.glb'].map(async n=>[n,await dataFile(n)])),
+   Promise.all(['power-unit-uhd.jpg','trailer.mp4','overcast.webp','clouds.webp','surface.webp','landscape.png','draco_decoder.wasm','wheel.glb'].map(async n=>[n,await dataFile(n)])),
    Promise.all(['decoder','garage-models','atmosphere'].map(n=>textFile(n+'.js'))),textFile('Draco-LICENSE.txt')
   ])
   const clean=html.replace(/<link\b[^>]*href=["']https?:\/\/fonts\.googleapis\.com\/[^"']*["'][^>]*>/gi,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')
     .replace(/<meta property="og:[^>]+>/gi,'')
     .replace(/<link rel="preload"[^>]*>/gi,'')
     .replace(/<button id="saveGame".*?<\/button>/i,'')
-    .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'</style>')
-    .replace('src="garage-3.webp"',()=> 'src="'+images[3]+'"')
+    .replace('<link rel="stylesheet" href="style.css?reel=44">',()=>'<style>'+css+'</style>')
+    .replace('src="garage-3-uhd.jpg"',()=> 'src="'+images[3]+'"')
   script[2]=script[2].replace("'atlas.png?track=511'",()=>JSON.stringify(atlas))
     .replace("fetch('circuit.bin?track=511')",()=> "fetch("+JSON.stringify(track)+")")
-  script[4]="const offlineImages="+JSON.stringify(images)+";\n"+script[4].replace("'garage-'+i+'.webp'","offlineImages[i]")
+  script[4]="const offlineImages="+JSON.stringify(images)+";\n"+script[4].replace("'garage-'+i+'-uhd.jpg'","offlineImages[i]")
   script.splice(2,0,'const offlineParts='+JSON.stringify(Object.fromEntries(parts))+';',...extras)
   script.push('/* '+license.replaceAll('*/','* /')+' */')
   const data=clean.replace('</body>',()=>script.map(s=>'<script>'+s.replace(/<\/script/gi,'<\\/script')+'\n</script>').join('\n')+'</body>')

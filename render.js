@@ -877,7 +877,7 @@ class Circuit {
   }
   let scale=cfg.quality===0?1.65:cfg.quality===1?(this.autoScale||1):.73
   let density=Math.min(Math.max(window.devicePixelRatio||1,cfg.quality===0?1.42:1),scale,(cfg.quality===0?3840:1920)/innerWidth)
-  if(mode===5)density=Math.min(density,cfg.filmScale||1,1600/innerWidth,1080/innerHeight)
+  if(mode===5)density=Math.min(Math.max(window.devicePixelRatio||1,1.25),cfg.filmScale||1,2560/innerWidth,1440/innerHeight)
   density=Math.min(density,this.limit/Math.max(innerWidth,innerHeight))
   let w=Math.max(1,Math.floor(innerWidth*density)),h=Math.max(1,Math.floor(innerHeight*density))
   if(g.canvas.width!==w||g.canvas.height!==h){g.canvas.width=w;g.canvas.height=h}
