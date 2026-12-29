@@ -342,17 +342,22 @@ void main(){
    }
    float ring=0.;vec2 ripple=vec2(0);
    if(dist<38.&&rain>.01){
-    vec2 tile=q*5.36,id=floor(tile);
-    float phase=time*(1.54+1.29*hash(id+6.4))+hash(id);
+    // Skew and displace impact centers. The radius stays inside each cell.
+    vec2 tile=mat2(.82,.572,-.572,.82)*q*4.51;
+    tile+=.49*vec2(noise(q*2.36),noise(q*1.73+7.51));
+    vec2 id=floor(tile);
+    float phase=time*(1.43+1.57*hash(id+6.4))+hash(id);
     vec2 event=id+floor(phase)*vec2(3.4,8.5);
-    vec2 delta=fract(tile)-.5+.31*(vec2(hash(event),hash(event+9.7))-.5);
+    float size=.113+.176*hash(event+16.71);
+    vec2 delta=fract(tile)-.5+(.89-2.*size)*(vec2(hash(event),hash(event+9.7))-.5);
     float age=fract(phase),radius=length(delta);
-    float pulse=radius-.365*sqrt(age);
-    float impact=step(hash(event+5.4),rain)*(1.-smoothstep(9.,35.,dist));
-    float crown=exp(-radius*17.-age*12.)*impact;
-    ring=exp(-abs(pulse)*32.)*(1.-age)*impact;
-    ripple=delta/max(.02,radius)*ring*sin(pulse*73.)*.17;
-    addLight+=vec3(.16,.20,.23)*(ring*pool+1.64*crown)*(1.-.7*night);
+    float pulse=radius-size*sqrt(age);
+    float impact=step(hash(event+5.4),rain*.71)*(1.-smoothstep(6.,21.,dist));
+    float crown=exp(-radius*22.-age*16.)*impact;
+    float arc=.31+.69*smoothstep(-.16,.09,delta.x+.7*delta.y);
+    ring=exp(-abs(pulse)*47.)*(1.-age)*(1.-age)*impact*arc;
+    ripple=delta/max(.02,radius)*ring*sin(pulse*93.)*.125;
+    addLight+=vec3(.092,.116,.132)*(ring*pool+2.2*crown)*(1.-.7*night);
    }
    ripple+=vec2(stone-.5,b-.5)*nearRoad*mix(.146,.012,pool);
    n=normalize(n+vec3(ripple.x,0,ripple.y));
