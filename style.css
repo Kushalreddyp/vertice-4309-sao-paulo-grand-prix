@@ -75,7 +75,7 @@ body.opening{overflow:hidden;background:#05070b}
 @keyframes op-rev{from{transform:translateY(-8%)}to{transform:translateY(9%)}}
 @keyframes op-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 @keyframes op-breathe{50%{opacity:.76}}
-@keyframes op-dash{from{opacity:0;transform:translateX(-48%) skew(-27deg);filter:blur(13px)}to{opacity:1;transform:translateX(0) skew(-11deg);filter:none}}
+@keyframes op-dash{from{opacity:0;transform:translateX(-48%) skew(-27deg)}to{opacity:1;transform:translateX(0) skew(-11deg)}}
 @media(max-aspect-ratio:1/1){
  .op-veil{background:linear-gradient(#03060cec,rgba(3,6,12,.74) 29%,transparent 56%,transparent 73%,#03060cfa)}
  .op-title{top:31%;font-size:min(13.8vw,9.3vh);left:7%}

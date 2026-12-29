@@ -273,7 +273,9 @@ class FinishPass{
   g.uniform1i(g.getUniformLocation(f,'linearDepth'),15)
   if(this.race!==r){this.race=r;this.waterTime=0;this.lastWetTime=r.elapsed}
   const dt=r.elapsed-this.lastWetTime
-  const continuous=this.oldVP&&this.oldMode===mode&&dt>0&&dt<.13&&
+  // The pit camera (4) and opening film (5) always use a sharp frame.
+  const raceMotion=mode<4&&!r.pit
+  const continuous=raceMotion&&this.oldVP&&this.oldMode===mode&&dt>0&&dt<.13&&
    Math.hypot(...sub(eye,this.oldEye))<Math.max(2,dt*125)&&dot(this.oldForward,[view.vp[3],view.vp[7],view.vp[11]])>.94
   const reproj=continuous?previousProjection(view.vp,eye,this.oldVP):move()
   g.uniformMatrix4fv(g.getUniformLocation(f,'reprojection'),false,reproj)
@@ -290,7 +292,7 @@ class FinishPass{
   const edge=clamp(Math.min(sx,sy,1-sx,1-sy)*24)
   const light=(1-wx.night)*(1-wx.rain)*(1-wx.cloud*.9)*clamp(facing*3)
   g.uniform4f(g.getUniformLocation(f,'solarDisc'),sx,sy,light*edge,light*clamp(facing)**2)
-  g.uniform4f(g.getUniformLocation(f,'state'),r.elapsed,mode===0?wx.rain:0,mode===4||r.pit?0:Math.abs(r.p.v),cfg.quality===0?2:cfg.quality===1&&(view.autoScale||1)>.79?1:0)
+  g.uniform4f(g.getUniformLocation(f,'state'),r.elapsed,mode===0?wx.rain:0,raceMotion?Math.abs(r.p.v):0,cfg.quality===0?2:cfg.quality===1&&(view.autoScale||1)>.79?1:0)
   g.uniform4f(g.getUniformLocation(f,'lens'),wx.night,wx.sun,(1-clamp(wx.wet*6))*(1-clamp(wx.cloud*1.9))*wx.heat,wx.cloud)
   g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);g.useProgram(view.program)
  }
