@@ -1,6 +1,6 @@
 'use strict'
 const $=id=>document.getElementById(id),world=$('world'),hud=$('hud'),ctx=hud.getContext('2d'),panel=$('panel'),sound=new Motors()
-const cfg={weather:0,time:0,difficulty:1,laps:16,assist:0,tyre:3,formation:1,team:3,response:1,dead:8,quality:1,driver:'Driver'}
+const cfg={weather:0,time:0,difficulty:1,laps:16,assist:0,tyre:3,formation:1,team:3,response:1,dead:8,quality:0,driver:'Driver'}
 let game=null,phase='intro',mode=0,keys={},held={},loaded=false,muted=false,overlay=true,metric=true,telemetry=false,previous=0,carry=0,fps=60,padBefore=[],visual=null,requestStart=false
 let compact=matchMedia('(pointer:coarse)').matches,radio='',speech=true
 // Keep the caption verbatim, but read timing and positions as a commentator would.
@@ -51,7 +51,7 @@ for(let [k,title,labels,values] of rows){
  label.textContent=title;control.id='opt-'+k;control.setAttribute('aria-label',title)
  labels.forEach((v,i)=>control.add(new Option(v,values?values[i]:i)))
  control.value=cfg[k]
- control.onchange=()=>{cfg[k]=Number(control.value);if(k==='team')pick(cfg.team);if(k==='weather'){cfg.tyre=[4,1,1,3,3,3][cfg.weather];compound()}}
+ control.onchange=()=>{cfg[k]=Number(control.value);if(k==='team')pick(cfg.team);if(k==='weather'){cfg.tyre=[4,1,1,3,3,3][cfg.weather];compound()}if(['weather','time','quality','tyre'].includes(k))previewTrack()}
  label.append(control);$('options').append(label)
 }
 function compound(){
@@ -63,9 +63,52 @@ function compound(){
 teams.forEach((name,i)=>{
  let b=document.createElement('button');b.title=name;b.textContent=codes[i];b.setAttribute('aria-label',name);b.style.setProperty('--color',palette[i]);b.onclick=()=>pick(i);$('teams').append(b)
 })
+// One still from the race renderer per setup change. This race object is never
+// passed to the driving loop, never advances the grid and never stores a profile.
+let showTrack=true,previewTicket=0
+const trackShot=$('trackShot'),studio=$('studio')
+function previewTrack(){
+ cancelAnimationFrame(previewTicket)
+ const preview=showTrack&&$('inspect').getAttribute('aria-pressed')!=='true'
+ studio.textContent=preview?'Studio view':'Track view'
+ studio.setAttribute('aria-pressed',String(preview))
+ trackShot.hidden=!preview
+ $('hero').hidden=preview
+ if(!preview||phase!=='setup'||!loaded)return
+ previewTicket=requestAnimationFrame(()=>{
+  if(phase!=='setup'||lost||!loaded)return
+  try{
+   let options={...cfg,grid:3,line:false,formation:0,filmScale:[1.36,1.15,1][cfg.quality]}
+   const demo=new (sim.race().constructor)(options)
+   demo.command('go');demo.phase='race';demo.kick=0;demo.elapsed=32;demo.tick=16000
+   const p=demo.p,s=2918
+   for(const a of demo.cars){
+    const index=a===p?0:a.id+1
+    a.finished=index>3;a.s=s+index*21;a.d=index===0?2.88:1.5+Math.sin(index*2);a.v=52;a.theta=0;a.tyre=cfg.tyre
+   }
+   const location=(x,y,z)=>point(road(s+x,p.d+y,z))
+   const rect=$('car').getBoundingClientRect()
+   demo.lens={eye:location(-5.94,3.15,1.26),aim:location(1,-.88,.675),fov:.707,bank:0,showcase:true,aspect:rect.width/Math.max(1,rect.height)}
+   visual.render(demo,options,5)
+   trackShot.width=world.width;trackShot.height=world.height
+   trackShot.getContext('2d',{alpha:false}).drawImage(world,0,0)
+   trackShot.setAttribute('aria-label',teams[cfg.team]+' at Interlagos, '+$('opt-time').selectedOptions[0].text+' · '+$('opt-weather').selectedOptions[0].text)
+  }catch(e){
+   showTrack=false;trackShot.hidden=true;$('hero').hidden=false;studio.textContent='Track view';studio.setAttribute('aria-pressed','false')
+   console.warn('Studio fallback',e.message)
+  }
+ })
+}
+studio.onclick=()=>{
+ if($('inspect').getAttribute('aria-pressed')==='true'){showTrack=true;pick(cfg.team);return}
+ showTrack=!showTrack;previewTrack()
+}
+window.addEventListener('resize',()=>{if(phase==='setup')previewTrack()})
+
+
 $('inspect').onclick=()=>{
  if($('inspect').getAttribute('aria-pressed')==='true'){pick(cfg.team);return}
- $('inspect').setAttribute('aria-pressed','true')
+ $('inspect').setAttribute('aria-pressed','true');previewTrack()
  $('inspect').textContent='Return to car'
  $('hero').src=raceAsset('power-unit-uhd.jpg')
  $('hero').alt='V6 power unit with exposed turbocharger, exhaust manifolds and intake plenum'
@@ -79,7 +122,7 @@ function pick(i){
  $('inspect').textContent='View power unit'
  cfg.team=i;$('opt-team').value=i;$('hero').src='garage-'+i+'-uhd.jpg';$('hero').alt=teams[i]+' car in the team studio'
  $('seat').textContent='CONSTRUCTOR '+String(i+1).padStart(2,'0')+' / 11';$('constructorName').textContent=teams[i];$('chassis').textContent=chassis[i];$('num').textContent='#'+numbers[seats[i]]
- document.body.style.setProperty('--accent',palette[i]);[...$('teams').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ document.body.style.setProperty('--accent',palette[i]);[...$('teams').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));previewTrack()
 }
 pick(cfg.team);compound()
 const help='Impact monitor    Green, yellow, orange and red show increasing severity. The outlined area took the hit. Δv is the impact change in velocity. The g estimate assumes 100 ms. Pause to see every part.\n\nW / S or up / down     Accelerate and brake\nHold brake at rest for reverse. Throttle stops reverse and selects first.\nL    Toggle racing line (green route, amber lift, red brake)\nA / D or left / right     Steer\nQ / E    Shift down and up in Expert\nSpace    ERS boost     ·     R    Overtake\nF    Active aero     ·     [ ]    Brake bias\n1 / 2 / 3    Differential, energy mode, pit tyre\nV    Live weather and time of day\nP    Request or cancel a pit stop. Tyre life counts down to zero. Choose the next compound with 3. Pit assist drives from entry to exit. Repairs take extra time.\n     ·     Backspace    Recover (+5s)\nC    Camera     ·     H    HUD     ·     U    Speed units\nM    Sound     ·     T    Telemetry     ·     Esc    Pause\nEnter    Skip formation     ·     F4    Driver name in setup\n\nGamepad    Steer with the left stick and drive with the triggers. Bumpers shift, B boosts, Y changes aero, X requests a stop and Start pauses.\n\nTouch    Rotate to landscape and use the on-screen pedals. Hold Gas in Guided mode to follow the racing line.'
@@ -103,7 +146,7 @@ $('pause').onclick=()=>pause();$('cam').onclick=()=>mode=(mode+1)%4;$('skip').on
 function garage(){
  phase='setup';game=null;keys={};held={};sound.mute();raceVoice.stop();document.body.classList.remove('playing')
  $('broadcast').hidden=$('conditions').hidden=$('service').hidden=true
- $('garage').hidden=false;world.hidden=hud.hidden=$('live').hidden=$('touch').hidden=true
+ $('garage').hidden=false;world.hidden=hud.hidden=$('live').hidden=$('touch').hidden=true;previewTrack()
 }
 function begin(){
  if(!loaded){requestStart=true;$('ready').textContent='Loading…';return}
@@ -386,7 +429,7 @@ world.addEventListener('webglcontextrestored',async()=>{
  try{
   const next=new Circuit(world);await next.prepare();visual=next
   if(game){visual.render(game,cfg,mode);hudPass(game)}
-  lost=false;loaded=true;previous=performance.now();$('recovering').hidden=true
+  lost=false;loaded=true;if(phase==='setup')previewTrack();previous=performance.now();$('recovering').hidden=true
   if(requestStart&&!game){requestStart=false;begin()}
  }catch(error){
   console.error(error);$('recovering').hidden=true;if(phase==='intro'){openingError(error);return}garage()
@@ -427,8 +470,9 @@ function introCamera(r,n,t){
  const at=(s,x,y)=>point(road(s,x,y))
  let eye,aim,fov,bank=0
  if(n===0){
-  eye=at(p.s+11.9-5.6*v,p.d+3.45-2.44*v,1.61-1.04*v)
-  aim=at(p.s+.54,p.d-1.1,.62);fov=.53+.14*v;bank=.027*(1-2*v)
+  
+   eye=at(p.s-7.2+.98*v,p.d+2.56-.84*v,1.29-.24*v)
+   aim=at(p.s+4,p.d-.64,.98);fov=.79-.09*v;bank=.012*(1-2*v)
  }else if(n===1){
   eye=at(p.s-7.4+2.2*v,p.d-2.95+3.18*v,2.22-1.46*v)
   aim=at(p.s+1.12,p.d+.02,.89);fov=.71+.14*v;bank=-.033
@@ -444,7 +488,7 @@ function introCamera(r,n,t){
  return {eye,aim,fov,bank}
 }
 // Limit queued work while the title is waiting for input. Audio, fades and input stay responsive.
-let pendingFrame=null,lastDraw=0,slowFrames=0,frameSamples=0
+let pendingFrame=null,lastDraw=0,frameSamples=0
 function releaseFrame(){
  if(pendingFrame&&!visual.g.isContextLost())visual.g.deleteSync(pendingFrame)
  pendingFrame=null
@@ -455,16 +499,12 @@ function drawOpening(r,options,now){
   let state=g.clientWaitSync(pendingFrame,0,0)
   if(state===g.TIMEOUT_EXPIRED)return
   releaseFrame()
-  if(++frameSamples>1){
-   const ms=now-lastDraw
-   if(ms>62)slowFrames=Math.min(5,slowFrames+1)
-   else if(ms<35)slowFrames=Math.max(0,slowFrames-.05)
-  }
+  frameSamples++
  }
  if(frameSamples>0&&now-lastDraw<15)return
  lastDraw=now
- options.quality=slowFrames>3?1:0
- options.filmScale=slowFrames>3?1:slowFrames>1?1.12:1.34
+ options.quality=cfg.quality
+ options.filmScale=[1.38,1,.87][cfg.quality]
  visual.render(r,options,5)
  pendingFrame=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush()
 }
@@ -478,23 +518,25 @@ function openingFrame(now){
   world.hidden=false;engines()
  }
  const elapsed=Math.max(0,(now-startedAt)/1000),t=elapsed%4,n=Math.floor(elapsed/4)%4
- const r=introRace,coastal=n===1,team=[1,2,3,0][n],tire=coastal?3:1
- const base=n===2?-140+78*t:n===3?205+64*t+1.9*t*t:-205+68*t+2*t*t
- const speed=n===2?78:n===3?64+3.8*t:68+4*t
+ const r=introRace,coastal=n===1,team=[1,2,3,0][n],tire=coastal?4:n===3?3:1
+ const base=n===2?-140+78*t:n===3?3087+54*t+1.9*t*t:n===1?1600+62*t+2*t*t:2814+52*t+1.6*t*t
+ const speed=n===2?78:n===3?54+3.8*t:n===1?62+4*t:52+3.2*t
  r.elapsed=elapsed;r.tick=Math.floor(elapsed*500);r.z=r.roll=r.pitch=r.kick=r.impact=r.raining=0
- r.wet=coastal?.27:0;r.water.fill(r.wet);r.steer=-Math.atan(3.4*sample(base+3).k)
+ 
+ if(r.cut!==n){r.cut=n;visual.weather.race=null;visual.lastRace=null}
+ r.raining=[0,.96,0,.22][n];r.wet=[.53,.98,0,.39][n];r.water.fill(r.wet);r.steer=-Math.atan(3.4*sample(base+3).k)
  r.gas=.94;r.crowd=n===2?.62:.31;r.turbo=.91;r.gear=speed<72?5:speed<79?6:7
  r.rpm=speed*3.6/[0,123,159,195,231,263,290,318,355][r.gear]*13350
  r.lights=0;r.event=0;r.sparks=coastal&&t>1.32&&t<1.61?.6:0
  for(let a of r.cars){
   const rank=a===r.p?0:a.id+1,k=rank>>1,flank=rank%2?-1:1
-  const gap=(n===1?1:-1)*k*(n===2?11:9.7)
+  const gap=(n<2?1:-1)*k*(n===2?11:13.5)
   const dv=rank%2?(n===1?-3.85:n===2?.32:2.58):0
   a.s=base+gap+dv*(t-2.12);a.v=speed+dv
   a.d=flank*1.85+.24*Math.sin(.94*t+rank*1.36);a.vd=.23*Math.cos(.94*t+rank*1.36)
   a.theta=.004*Math.cos(.94*t+rank*1.36);a.tyre=tire;a.finished=n!==2&&rank>13
  }
- const options={quality:1,weather:coastal?3:1,time:[1,2,1,0][n],line:false,team}
+ const options={quality:1,weather:[3,0,1,5][n],time:[2,3,1,0][n],line:false,team}
  r.lens=introCamera(r,n,t)
  drawOpening(r,options,now)
  if(!muted&&sound.ctx?.state==='running')sound.update(r,team,5)

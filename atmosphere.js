@@ -5,10 +5,12 @@ class Atmosphere {
   const dt=reset?0:clamp(r.elapsed-this.clock,0,.1),blend=reset?1:1-Math.exp(-2.35*dt)
   this.clock=r.elapsed;this.race=r
   let cloud=[.99,.07,.88,.6,clamp(r.raining+.14),.83][cfg.weather],sun=cfg.time===2?1:0,night=cfg.time===3?1:0
+  if(sun&&cfg.weather===5)cloud=.46
+  if(sun&&cfg.weather===3)cloud=.36
   const values={cloud,sun,night,noon:+(cfg.time===1),morning:+(cfg.time===0),wet:r.wet,rain:r.raining,
-   heat:clamp((r.road-36)/13)*+(cfg.time===1),exposure:night?1.05:sun?.93:1.01-.096*cloud,fog:.00106+cloud*.0016+r.raining*.0049+night*.00098+sun*.00069}
+   heat:clamp((r.road-36)/13)*+(cfg.time===1),exposure:night?1.05:sun?1.057:1.01-.096*cloud,fog:.00106+cloud*.0016+r.raining*.0036+night*.00098+sun*.00069}
   for(const k in values)this[k]=reset?values[k]:this[k]+blend*(values[k]-this[k])
-  this.light=norm([.66-.96*this.noon-1.19*this.sun,.33+.625*this.noon-.222*this.sun,-.46+.57*this.noon+1.33*this.sun])
+  this.light=norm([.66-.96*this.noon-1.19*this.sun,.33+.625*this.noon-.175*this.sun,-.46+.57*this.noon+1.33*this.sun])
   // Integral of the simulation wind (2 + 1.5 sin(t/11) m/s).
   // Two cloud heights drift together even after a replay seek or a camera cut.
   this.drift=2*r.elapsed+16.5*(1-Math.cos(r.elapsed/11))
@@ -156,7 +158,7 @@ void main(){
  vec3 b=texture(glare,uv).rgb*2.;
  b+=texture(glare,uv+dd).rgb+texture(glare,uv-dd).rgb;
  b+=texture(glare,uv+vec2(dd.x,-dd.y)).rgb+texture(glare,uv-vec2(dd.x,-dd.y)).rgb;
- rgb+=b*(.115+.148*lens.x+.062*lens.y)*(1.-openingPass*.41);
+ rgb+=b*(.165+.178*lens.x+.042*lens.y)*(1.-openingPass*.41);
  rgb=mix(rgb,vec3(dot(rgb,vec3(.21,.72,.07))),lens.w*.115);
  // Sample the actual projection of the sun. A five-tap footprint eases the
  // transition behind a bridge, the halo and trackside trees.
@@ -169,6 +171,18 @@ void main(){
    float energy=solarDisc.z*vis*smoothstep(.77,.98,texture(colorMap,sunPos).r);
    vec2 delta=(uv-sunPos)*vec2(pixel.y/pixel.x,1.);
    float r=length(delta);
+
+   if(lens.y>.02&&dot(delta,delta)<.75){
+     float rays=0.;
+     float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+     for(int i=0;i<14;i++){
+       float t=(float(i)+jitter)*.067;
+       vec2 sampleUV=mix(uv,sunPos,t);
+       float opening=step(.999999,texture(linearDepth,sampleUV).r);
+       rays+=opening*texture(colorMap,sampleUV).r*(1.-.47*t);
+     }
+     rgb+=vec3(1.,.66,.315)*solarDisc.z*lens.y*rays*.024*exp(-length(delta)*3.6);
+   }
    vec3 warm=mix(vec3(1.,.93,.78),vec3(1.,.57,.29),lens.y);
    rgb*=1.-.051*energy;
    rgb+=warm*energy*(.19*exp(-r*9.)+.036*exp(-r*2.3)+.074*exp(-abs(delta.y)*260.-r*6.));
@@ -210,14 +224,19 @@ float h(float n){return fract(sin(n)*436.332);}
 void main(){
  float id=float(gl_VertexID),age=fract(h(id*3.17)+plume.x*(1.13+h(id)*.79));
  float w=h(id*6.67),side=mod(id,2.)*2.-1.;
- vec3 p=vec3(side*(.753+age*age*2.)+(w-.5)*age*2.3,.18+age*(.55+h(id*.287)*2.6),-1.83-age*min(15.,plume.z*.29));
+ vec3 p=vec3(side*(.781+age*age*1.46)+(w-.5)*age*2.22,.145+age*(.55+h(id*.287)*2.6),-1.84-age*min(20.,plume.z*.395));
+ if(mod(id,4.)<2.){
+   p.y=.052+age*(.15+.51*h(id*.87));
+   p.x=side*(.78+age*.54)+(w-.5)*(.27+.69*age);
+   p.z=-1.83-age*min(5.4,plume.z*.125);
+ };
  gl_Position=vp*car*vec4(p,1.);
- gl_PointSize=clamp(plume.w*(.024+age*.44)/max(1.,gl_Position.w),1.,64.);
- density=plume.y*(1.-age)*.46;
+ gl_PointSize=clamp(plume.w*(.064+age*.61)/max(1.,gl_Position.w),1.,64.);
+ density=plume.y*(1.-age)*(.55+.29*exp(-age*9.));
 }`
 const mistFS=`#version 300 es
 precision highp float;in float density;out vec4 frag;uniform float night;
-void main(){vec2 d=gl_PointCoord-.5;float k=max(0.,1.-4.*dot(d,d));frag=vec4(vec3(.68,.748,.811)*(1.-.52*night),density*k*k);}`
+void main(){vec2 d=gl_PointCoord-.5;float k=max(0.,1.-4.*dot(d,d));frag=vec4(vec3(.61,.65,.69)*(1.-.52*night),density*k*k*.74);}`
 const rainVS=`#version 300 es
 precision highp float;
 precision highp int;
@@ -351,10 +370,10 @@ class FinishPass{
    g.uniformMatrix4fv(g.getUniformLocation(s,'vp'),false,view.vp);g.uniform1f(g.getUniformLocation(s,'night'),wx.night)
    for(let a of cars){
     if(a.v<3||a===r.p&&mode<3||Math.abs(local(a.s-r.p.s))>105)continue
-    const strength=clamp(a.v/36)*r.water[r.cell(a.s,a.d)]*(a===r.p?.56:1)
+    const strength=clamp(a.v/36)*r.water[r.cell(a.s,a.d)]*(a===r.p?.71:1)
     g.uniformMatrix4fv(g.getUniformLocation(s,'car'),false,a.mat)
     g.uniform4f(g.getUniformLocation(s,'plume'),r.elapsed+a.id*12.9,strength,a.v,this.h)
-    g.drawArrays(g.POINTS,0,Math.ceil([282,174,75][cfg.quality]*Math.sqrt(strength)))
+    g.drawArrays(g.POINTS,0,Math.ceil([388,254,145][cfg.quality]*Math.sqrt(strength)))
    }
    g.disable(g.BLEND);g.depthMask(true)
   }
