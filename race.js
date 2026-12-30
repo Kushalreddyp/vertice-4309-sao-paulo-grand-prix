@@ -1,6 +1,6 @@
 'use strict'
 const $=id=>document.getElementById(id),world=$('world'),hud=$('hud'),ctx=hud.getContext('2d'),panel=$('panel'),sound=new Motors()
-const cfg={weather:0,time:3,difficulty:1,laps:16,assist:0,tyre:4,formation:1,team:3,response:1,dead:8,quality:1,driver:'Driver'}
+const cfg={weather:0,time:3,difficulty:1,laps:1,assist:0,tyre:4,formation:0,team:0,seat:0,response:1,dead:8,quality:0,driver:'Driver'}
 let game=null,phase='intro',mode=0,keys={},held={},loaded=false,muted=false,overlay=true,metric=true,telemetry=false,previous=0,carry=0,fps=60,padBefore=[],visual=null,requestStart=false
 let compact=matchMedia('(pointer:coarse)').matches,radio='',speech=true
 // Keep the caption verbatim, but read timing and positions as a commentator would.
@@ -9,15 +9,45 @@ const raceVoice=(()=>{
  let voices=[]
  function refresh(){
   voices=(synth?.getVoices()||[]).filter(v=>/^en\b/i.test(v.lang))
-  const rank=v=>(v.localService?10:0)+(/natural|enhanced|premium|neural/i.test(v.name)?5:0)+(/^en-GB/i.test(v.lang)?3:0)
+  const rank=v=>(v.localService?2:0)+(/natural|enhanced|premium|neural/i.test(v.name)?12:0)+(/^en-GB/i.test(v.lang)?3:0)
   voices.sort((a,b)=>rank(b)-rank(a))
  }
  refresh()
  synth?.addEventListener?.('voiceschanged',refresh)
- function stop(){synth?.cancel();radio=''}
+ let bank=null,source=null,loading=false,said='',lastText=''
+ function warm(){
+   if(loading||bank||!sound.ctx)return
+   loading=true
+   fetch(raceAsset('calls.wav')).then(r=>r.arrayBuffer()).then(bytes=>sound.ctx.decodeAudioData(bytes)).then(b=>bank=b).catch(()=>{}).finally(()=>loading=false)
+ }
+ function stop(){
+  if(source){source.stop();source=null}
+  synth?.cancel();radio=said=lastText=''
+ }
+ function clip(key,line){
+  if(!bank||!raceCalls[key]||!sound.ctx)return false
+  stop()
+  const [at,len,copy]=raceCalls[key]
+  said=copy;lastText=radio=line||copy
+  const c=sound.ctx,g=c.createGain(),s=source=c.createBufferSource()
+  s.buffer=bank;g.gain.value=.96;s.connect(g);g.connect(c.destination)
+  s.onended=()=>{g.disconnect();if(source===s)source=null}
+  s.start(0,at,len)
+  return true
+ }
+ const patterns=[
+  [/field is on its formation|Keep formation|spray already/i,'formation'],[/Away they go! Into/i,'wetStart'],[/lights go out|they’re away|and we’re off|Lights out/i,'start'],
+  [/goes through|takes the place|gets ahead|down to second/i,'loss'],[/places gained|move ahead|a place gained|they’re past|^Past /i,'through'],
+  [/side by side|neither driver/i,'duel'],[/closing in|gap is coming down/i,'pressure'],[/^Contact!/i,'bump'],[/^Into the barrier/i,'wall'],
+  [/come into the pits/i,'pit'],[/^Away in /,'exit'],[/rain’s arriving/i,'rain'],[/rain has eased/i,'dry'],[/one lap left|final lap at/i,'last']
+ ]
+ const match=line=>patterns.find(([re])=>re.test(line))?.[1]
  function update(line,on,cast){
   if(!line){radio='';return}
-  if(!on||!synth||!window.SpeechSynthesisUtterance||line===radio)return
+  if(!on||line===radio)return
+  warm();if(clip(match(line),line))return
+  if(!synth||!window.SpeechSynthesisUtterance)return
+  stop()
   radio=line
   const phrase=line.replace(/\bP(\d+)\b/g,'position $1').replace(/(\d) km\/h/g,'$1 kilometres per hour').replace(/(\d)s\b/g,'$1 seconds').replace(/\bDRS\b/g,'D R S')
   const u=new SpeechSynthesisUtterance(phrase)
@@ -30,29 +60,33 @@ const raceVoice=(()=>{
   u.volume=cast ? .93 : .85
   synth.cancel();synth.speak(u)
  }
- return {stop,update}
+ return {stop,update,warm,caption:line=>line===lastText&&said?said:line,call(key){if(speech&&!muted&&!clip(key))update(raceCalls[key][2],true,true)}}
 })()
-const codes='MER FER MCL RBR AST ALP WIL AUD CAD VCB HAS'.split(' '),tyres=['Soft','Medium','Hard','Intermediate','Full wet']
+const tyres=['Soft','Medium','Hard','Intermediate','Full wet']
 const rows=[
- ['team','Team',teams],['weather','Weather',['Heavy rain','Clear skies','Overcast','Damp to dry','Dynamic','Light rain']],
+ ['weather','Weather',['Heavy rain','Clear skies','Overcast','Damp to dry','Dynamic','Light rain']],
  ['time','Time of day',['Morning','Noon','Golden hour','Floodlit night']],['difficulty','AI difficulty',['Easy','Medium','Hard','Extreme']],
- ['laps','Race distance',['5 laps','16 laps','71 laps'],[5,16,71]],['assist','Driving assists',['Guided','Sport','Expert']],['tyre','Starting tyres',tyres],
+ ['laps','Race distance',['1 lap · Sprint','5 laps','16 laps','71 laps'],[1,5,16,71]],['assist','Driving assists',['Guided','Sport','Expert']],['tyre','Starting tyres',tyres],
  ['formation','Formation lap',['Off','On']],['response','Steering',['Smooth','Balanced','Direct']],['dead','Stick dead zone',Array.from({length:11},(_,i)=>i*2+'%'),Array.from({length:11},(_,i)=>i*2)],['quality','Graphics',['Ultra','Balanced','Performance']]
 ]
+const raceDefaults={...cfg}
 try{
  let f=JSON.parse(localStorage.getItem('vertice4309.web')||'{}')
+ // Migrate the old setup once. Keep the chosen seat, race distance and input preferences.
+ if(f.setupVersion!==2)for(const key of ['weather','time','tyre','quality'])delete f[key]
  if(f.line===false)cfg.line=false
-  if(typeof f.driver==='string')cfg.driver=f.driver.slice(0,18)
+  if(Number.isInteger(f.seat)&&roster[f.seat])cfg.seat=f.seat
+  muted=f.muted===true;speech=f.speech!==false
  for(let [k,,labels,values] of rows)if((values||labels.map((_,i)=>i)).includes(f[k]))cfg[k]=f[k]
 }catch{}
-$('driver').value=cfg.driver
+cfg.team=cfg.seat>>1;seats[cfg.team]=cfg.seat;cfg.driver=roster[cfg.seat].name
 for(let [k,title,labels,values] of rows){
  let label=document.createElement('label'),control=document.createElement('select')
  label.textContent=title;control.id='opt-'+k;control.setAttribute('aria-label',title)
  labels.forEach((v,i)=>control.add(new Option(v,values?values[i]:i)))
  control.value=cfg[k]
- control.onchange=()=>{cfg[k]=Number(control.value);if(k==='team')pick(cfg.team);if(k==='weather'){cfg.tyre=[4,1,1,3,3,3][cfg.weather];compound()}if(['weather','time','quality','tyre'].includes(k))previewTrack()}
- label.append(control);$('options').append(label)
+ control.onchange=()=>{cfg[k]=Number(control.value);if(k==='weather'){cfg.tyre=[4,1,1,3,3,3][cfg.weather];compound()}syncChoices();persistSetup();if(['weather','time','quality','tyre'].includes(k))previewTrack()}
+ label.append(control);$('raceOptions').append(label)
 }
 function compound(){
  const e=$('opt-tyre')
@@ -60,72 +94,8 @@ function compound(){
  for(let i=0;i<3;i++)e.options[i].disabled=cfg.weather===0
  e.value=cfg.tyre
 }
-teams.forEach((name,i)=>{
- let b=document.createElement('button');b.title=name;b.textContent=codes[i];b.setAttribute('aria-label',name);b.style.setProperty('--color',palette[i]);b.onclick=()=>pick(i);$('teams').append(b)
-})
-// One still from the race renderer per setup change. This race object is never
-// passed to the driving loop, never advances the grid and never stores a profile.
-let showTrack=true,previewTicket=0
-const trackShot=$('trackShot'),studio=$('studio')
-function previewTrack(){
- cancelAnimationFrame(previewTicket)
- const preview=showTrack&&$('inspect').getAttribute('aria-pressed')!=='true'
- studio.textContent=preview?'Studio view':'Track view'
- studio.setAttribute('aria-pressed',String(preview))
- trackShot.hidden=!preview
- $('hero').hidden=preview
- if(!preview||phase!=='setup'||!loaded)return
- previewTicket=requestAnimationFrame(()=>{
-  if(phase!=='setup'||lost||!loaded)return
-  try{
-   let options={...cfg,grid:3,line:false,formation:0,filmScale:[1.36,1.15,1][cfg.quality]}
-   const demo=new (sim.race().constructor)(options)
-   demo.command('go');demo.phase='race';demo.kick=0;demo.elapsed=32;demo.tick=16000
-   const p=demo.p,s=2918
-   for(const a of demo.cars){
-    const index=a===p?0:a.id+1
-    a.finished=index>3;a.s=s+index*21;a.d=index===0?2.88:1.5+Math.sin(index*2);a.v=52;a.theta=0;a.tyre=cfg.tyre
-   }
-   const location=(x,y,z)=>point(road(s+x,p.d+y,z))
-   const rect=$('car').getBoundingClientRect()
-   demo.lens={eye:location(-5.94,3.15,1.26),aim:location(1,-.88,.675),fov:.707,bank:0,showcase:true,aspect:rect.width/Math.max(1,rect.height)}
-   visual.render(demo,options,5)
-   trackShot.width=world.width;trackShot.height=world.height
-   trackShot.getContext('2d',{alpha:false}).drawImage(world,0,0)
-   trackShot.setAttribute('aria-label',teams[cfg.team]+' at Interlagos, '+$('opt-time').selectedOptions[0].text+' · '+$('opt-weather').selectedOptions[0].text)
-  }catch(e){
-   showTrack=false;trackShot.hidden=true;$('hero').hidden=false;studio.textContent='Track view';studio.setAttribute('aria-pressed','false')
-   console.warn('Studio fallback',e.message)
-  }
- })
-}
-studio.onclick=()=>{
- if($('inspect').getAttribute('aria-pressed')==='true'){showTrack=true;pick(cfg.team);return}
- showTrack=!showTrack;previewTrack()
-}
-window.addEventListener('resize',()=>{if(phase==='setup')previewTrack()})
-
-
-$('inspect').onclick=()=>{
- if($('inspect').getAttribute('aria-pressed')==='true'){pick(cfg.team);return}
- $('inspect').setAttribute('aria-pressed','true');previewTrack()
- $('inspect').textContent='Return to car'
- $('hero').src=raceAsset('power-unit-uhd.jpg')
- $('hero').alt='V6 power unit with exposed turbocharger, exhaust manifolds and intake plenum'
- $('seat').textContent='ENGINE STUDY   /   V6'
- $('constructorName').textContent='Turbo hybrid'
- $('chassis').textContent='POWER UNIT'
- $('num').textContent='1.6 L'
-}
-function pick(i){
- $('inspect').setAttribute('aria-pressed','false')
- $('inspect').textContent='View power unit'
- cfg.team=i;$('opt-team').value=i;$('hero').src='garage-'+i+'-uhd.jpg';$('hero').alt=teams[i]+' car in the team studio'
- $('seat').textContent='CONSTRUCTOR '+String(i+1).padStart(2,'0')+' / 11';$('constructorName').textContent=teams[i];$('chassis').textContent=chassis[i];$('num').textContent='#'+numbers[seats[i]]
- document.body.style.setProperty('--accent',palette[i]);[...$('teams').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));previewTrack()
-}
-pick(cfg.team);compound()
-const help='Impact monitor    Green, yellow, orange and red show increasing severity. The outlined area took the hit. Δv is the impact change in velocity. The g estimate assumes 100 ms. Pause to see every part.\n\nW / S or up / down     Accelerate and brake\nHold brake at rest for reverse. Throttle stops reverse and selects first.\nL    Toggle racing line (green route, amber lift, red brake)\nA / D or left / right     Steer\nQ / E    Shift down and up in Expert\nSpace    ERS boost     ·     R    Overtake\nF    Active aero     ·     [ ]    Brake bias\n1 / 2 / 3    Differential, energy mode, pit tyre\nV    Live weather and time of day\nP    Request or cancel a pit stop. Tyre life counts down to zero. Choose the next compound with 3. Pit assist drives from entry to exit. Repairs take extra time.\n     ·     Backspace    Recover (+5s)\nC    Camera     ·     H    HUD     ·     U    Speed units\nM    Sound     ·     T    Telemetry     ·     Esc    Pause\nEnter    Skip formation     ·     F4    Driver name in setup\n\nGamepad    Steer with the left stick and drive with the triggers. Bumpers shift, B boosts, Y changes aero, X requests a stop and Start pauses.\n\nTouch    Rotate to landscape and use the on-screen pedals. Hold Gas in Guided mode to follow the racing line.'
+compound()
+const help='Impact monitor    Green, yellow, orange and red show increasing severity. The outlined area took the hit. Δv is the impact change in velocity. The g estimate assumes 100 ms. Pause to see every part.\n\nW / S or up / down     Accelerate and brake\nHold brake at rest for reverse. Throttle stops reverse and selects first.\nL    Toggle racing line (green route, amber lift, red brake)\nA / D or left / right     Steer\nQ / E    Shift down and up in Expert\nSpace    ERS boost     ·     R    Overtake\nF    Active aero     ·     [ ]    Brake bias\n1 / 2 / 3    Differential, energy mode, pit tyre\nP    Request or cancel a pit stop. Tyre life counts down to zero. Choose the next compound with 3. Pit assist drives from entry to exit. Repairs take extra time.\n     ·     Backspace    Recover (+5s)\nC    Camera     ·     H    HUD     ·     U    Speed units\nM    Sound     ·     T    Telemetry     ·     Esc    Pause\nEnter    Skip formation     ·     Tab    Dashboard\n\nGamepad    Steer with the left stick and drive with the triggers. Bumpers shift, B boosts, Y changes aero, X requests a stop and Start pauses.\n\nTouch    Rotate to landscape and use the on-screen pedals. Hold Gas in Guided mode to follow the racing line.'
 function dialog(title,msg,actions){
  $('heading').textContent=title;$('detail').textContent=msg;$('actions').replaceChildren()
  actions.forEach(([title,act])=>{let b=document.createElement('button');b.textContent=title;b.onclick=()=>{panel.close();act()};$('actions').append(b)})
@@ -137,33 +107,34 @@ function showHelp(){if(phase==='play')pause();dialog('Driver controls',help,[['B
 function toggleSound(){
  muted=!muted;document.querySelector('.sound').textContent=muted?'Sound off':'Sound on'
  if(muted){sound.mute();raceVoice.stop()}else if(game)sound.init()
+ persistSetup()
 }
 async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('status').textContent='Use your browser’s fullscreen control.'}}
-document.querySelector('.full').onclick=full;document.querySelector('.help').onclick=showHelp;document.querySelector('.sound').onclick=toggleSound
+document.querySelector('.full').onclick=full;document.querySelector('.sound').onclick=toggleSound
 $('setup').onsubmit=e=>{e.preventDefault();if(!muted)sound.init();begin()}
-$('driver').onfocus=e=>e.target.select()
+$('jump').onclick=skipSequence
 $('pause').onclick=()=>pause();$('cam').onclick=()=>mode=(mode+1)%4;$('skip').onclick=()=>game?.command('go')
 function garage(){
  phase='setup';game=null;keys={};held={};sound.mute();raceVoice.stop();document.body.classList.remove('playing')
- $('broadcast').hidden=$('conditions').hidden=$('service').hidden=true
- $('garage').hidden=false;world.hidden=hud.hidden=$('live').hidden=$('touch').hidden=true;previewTrack()
+ $('broadcast').hidden=$('service').hidden=true
+ $('garage').hidden=false;world.hidden=hud.hidden=$('live').hidden=$('touch').hidden=true;closeFilm();$('order').hidden=true;rememberDriver(cfg.seat);navigate('home')
 }
 function begin(){
  if(!loaded){requestStart=true;$('ready').textContent='Loading…';return}
- cfg.driver=$('driver').value.trim().slice(0,18)||'Driver';$('driver').value=cfg.driver
- try{localStorage.setItem('vertice4309.web',JSON.stringify(cfg))}catch{}
+ $('order').hidden=true;closeFilm();raceVoice.stop();sound.mute()
+ if(!muted)sound.init()
+ cfg.driver=roster[cfg.seat].name;persistSetup();raceVoice.warm()
  const grid=1+Math.floor(Math.random()*22)
  sim.reset(cfg.weather,cfg.time,grid,cfg.laps,cfg.assist,cfg.tyre,cfg.formation,cfg.response,cfg.team,cfg.difficulty)
- game=sim.race();game.kick=0;game.command('go');mode=0;overlay=true;radio='';phase='play';keys={};held={}
- $('garage').hidden=true;world.hidden=hud.hidden=$('live').hidden=$('touch').hidden=false
+ game=sim.race();game.kick=0;mode=0;overlay=true;radio='';phase='arrival';keys={};held={}
+ $('garage').hidden=true;world.hidden=false;hud.hidden=$('live').hidden=$('touch').hidden=true
  document.body.classList.add('playing');document.activeElement?.blur()
  world.style.background=cfg.time===3?'linear-gradient(#070e1b,#27334a 47%,#343d48)':cfg.time===2?'radial-gradient(circle at 34% 24%,#fff5da 0%,#ffc095 2%,transparent 19%),linear-gradient(#775c76,#efb192 33%,#464759)':cfg.weather===0?'linear-gradient(#344358,#99afc8 33%,#44576e)':'linear-gradient(#2968ad,#c3e3fa 34%,#697c8f)'
- visual.render(game,cfg,mode);hudPass(game)
+ startArrival()
  $('skip').hidden=!cfg.formation;previous=performance.now();carry=0
 }
 function pause(){
  if(!game||phase==='result')return
- $('conditions').hidden=true
  phase='paused';sound.mute();raceVoice.stop();keys={};held={}
  const actions=[['Resume',resume],['Controls',showHelp],[cfg.line===false?'Racing line on':'Racing line off',()=>{cfg.line=cfg.line===false;pause()}],['Restart session',begin],['Race setup',garage],[muted?'Sound on':'Sound off',()=>{toggleSound();pause()}],[speech?'Commentary voice off':'Commentary voice on',()=>{speech=!speech;pause()}],['Fullscreen',()=>{full();resume()}]]
  if(game.phase==='race'&&!game.pit)actions.push([game.pitRequested?'Cancel pit stop':'Pit stop',()=>{game.command('pit');resume()}],['Recover car (+5s)',()=>{game.command('rescue');resume()}])
@@ -172,21 +143,22 @@ function pause(){
 function resume(){phase='play';previous=performance.now();if(!muted)sound.init()}
 const cmd={KeyQ:'down',KeyE:'up',ShiftLeft:'up',ControlLeft:'down',KeyF:'aero',KeyR:'attack',KeyP:'pit',Digit1:'diff',Digit2:'map',Digit3:'tyre',Backspace:'rescue',BracketLeft:'left',BracketRight:'right',Enter:'go'}
 window.addEventListener('keydown',e=>{
- if(panel.open||$('cinema').open||e.target===$('watch'))return
+ if(panel.open||$('cinema').open||$('headshot')?.open||$('trackDetail')?.open||$('driverGrid')?.open||e.target===$('watch'))return
  const c=e.code
- if(phase==='play'&&c==='KeyV'&&!e.repeat){toggleConditions();return}
- if(phase==='play'&&!$('conditions').hidden){
-  if(c==='Escape'){e.preventDefault();toggleConditions();return}
-  if(e.target.tagName==='SELECT'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','Space'].includes(c))return
+ if(['arrival','spectate','departure'].includes(phase)){
+  if(c==='KeyM'&&!e.repeat)toggleSound()
+  if(['Escape','Enter','Space'].includes(c)&&!e.repeat){e.preventDefault();skipSequence()}
+  if(phase==='spectate'&&['ArrowLeft','ArrowRight'].includes(c)&&!e.repeat)watchNext(c==='ArrowLeft'?-1:1)
+  return
  }
+ if(phase==='result')return
  if(c==='KeyL'&&phase==='play'&&!e.repeat){cfg.line=cfg.line===false;return}
- if(c==='F1'){e.preventDefault();showHelp();return}
+ if(c==='F1'){e.preventDefault();if(phase==='setup')navigate('controls');else if(phase==='play')showHelp();return}
  if(phase==='setup'){
-  if(c==='F4'){e.preventDefault();$('driver').focus();$('driver').select();return}
-  if(c==='KeyE'&&!e.repeat&&e.target.tagName!=='INPUT'&&e.target.tagName!=='SELECT'){e.preventDefault();$('inspect').click();return}
-  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.target.tagName==='BUTTON')return
-  if(c==='Enter')$('setup').requestSubmit()
-  if(c==='ArrowLeft'||c==='ArrowRight'){e.preventDefault();pick((cfg.team+(c==='ArrowLeft'?10:1))%11)}
+  if(c==='Escape')navigate(screenTab==='team'?'teams':'home')
+  if(e.target.closest('input,select,button'))return
+  if(c==='Enter'&&!e.repeat){if(screenTab==='play')$('setup').requestSubmit();else if(screenTab==='home')navigate('play')}
+  if(screenTab==='team'&&['ArrowLeft','ArrowRight'].includes(c))showTeam(browsing+(c==='ArrowLeft'?-1:1))
   return
  }
  if(phase!=='play')return
@@ -221,10 +193,7 @@ function controls(r){
  Object.assign(r.keys,{steer:a,gas,brake,boost})
 }
 function timeText(seconds){let ms=Math.floor(seconds*1000);return [Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(ms%1000).padStart(3,'0')}
-function done(){
- phase='result';sound.mute();let r=game
- dialog(r.phase==='finish'?'Finish · P'+r.pos:'Retired',cfg.driver+'   /   '+teams[cfg.team]+'\n'+sim.radio()+'\nRace time   '+timeText(r.raceTime)+'\nBest lap   '+(r.best?timeText(r.best):'—')+'\nPenalties   +'+r.penalty+'s'+report(r),[['Race again',begin],['Race setup',garage]])
-}
+
 
 const white='#f7faff',silver='#c2cedb',black='#080e18dd',red='#ff2945',green='#54faba',blue='#58d5ff',yellow='#ffcf36'
 function box(x,y,w,h,c=black){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
@@ -309,24 +278,7 @@ const tower=Array.from({length:22},()=>{
  $('standings').append(row);return row
 })
 const setText=(el,value)=>{value=String(value);if(el.textContent!==value)el.textContent=value}
-function toggleConditions(){
- if(phase!=='play')return
- for(const name of ['weather','time'])$(name+'Now').value=cfg[name]
- $('conditions').hidden=!$('conditions').hidden
- $('changeWeather').setAttribute('aria-expanded',String(!$('conditions').hidden))
-}
-$('changeWeather').onclick=$('closeWeather').onclick=toggleConditions
-for(const name of ['weather','time']){
- let field=$(name+'Now')
- for(let o of $('opt-'+name).options)field.add(new Option(o.textContent,o.value))
- field.onchange=()=>{
-  cfg[name]=Number(field.value);$('opt-'+name).value=field.value
-  if(game)game.setClimate(cfg.weather,cfg.time)
-  if(name==='weather'){cfg.tyre=[4,1,1,3,3,3][cfg.weather];compound()}
-  try{localStorage.setItem('vertice4309.web',JSON.stringify(cfg))}catch{}
-  field.blur()
- }
-}
+
 $('boxNow').onclick=()=>{if(phase==='play')game.command('pit');$('boxNow').blur()}
 $('compound').onclick=()=>{if(phase==='play')game.command('tyre');$('compound').blur()}
 let lastTower=-1
@@ -366,7 +318,7 @@ function raceOverlay(r,W,H){
    el.classList.toggle('me',mine)
    const [num,bar,name,gap]=el.children
    setText(num,j+1);bar.style.background=palette[tm]
-   setText(name,mine?cfg.driver.split(' ').at(-1).slice(0,3).toUpperCase():driverCodes[seat(a.id,cfg.team)])
+   setText(name,driverCodes[seat(a.id,cfg.team)])
    const delta=(entries[0].s-a.s)/Math.max(26,entries[0].v)
    setText(gap,mine&&r.pit?'PIT':!j?'LEADER':entries[0].s-a.s>=4309?'+'+Math.floor((entries[0].s-a.s)/4309)+' LAP':'+'+delta.toFixed(1))
   }
@@ -374,12 +326,12 @@ function raceOverlay(r,W,H){
  setText($('lapNo'),r.lap+' / '+cfg.laps)
  $('flag').hidden=r.yellow<=0&&r.phase!=='formation';setText($('flag'),r.phase==='formation'?'FORMATION':'YELLOW FLAG')
  const msg=sim.radio()
- $('engineer').hidden=!msg||!$('conditions').hidden||r.phase==='lights'||r.phase==='rollingLights'
+ $('engineer').hidden=!msg||r.phase==='lights'||r.phase==='rollingLights'
  if(msg){
   $('engineer').style.setProperty('--team',team)
   setText($('radioLabel'),r.castUntil>r.elapsed?'COMMENTARY':'TEAM RADIO')
   setText($('callSign'),codes[cfg.team]+'  '+numbers[seats[cfg.team]])
-  setText($('message'),msg)
+  setText($('message'),raceVoice.caption(msg))
  }
  setText($('kph'),Math.round(p.v*(metric?3.6:2.23694)));setText($('units'),metric?'KM/H':'MPH')
  setText($('gear'),r.gear<0?'R':r.gear||'N');setText($('revNo'),Math.round(r.rpm)+' RPM')
@@ -388,9 +340,9 @@ function raceOverlay(r,W,H){
  $('throttle').setAttribute('stroke-dasharray',Math.round(162*clamp(r.gas))+' 500')
 }
 function hudPass(r){
- let ratio=Math.min(1.5,devicePixelRatio||1),W=innerWidth,H=innerHeight
+ let ratio=Math.min(2.5,Math.max(devicePixelRatio||1,1.5),4096/Math.max(innerWidth,innerHeight)),W=innerWidth,H=innerHeight
  if(hud.width!==Math.round(W*ratio)||hud.height!==Math.round(H*ratio)){hud.width=Math.round(W*ratio);hud.height=Math.round(H*ratio)}
- ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H)
+ ctx.setTransform(hud.width/W,0,0,hud.height/H,0,0);ctx.clearRect(0,0,W,H)
  let p=r.p,small=W<800||H<540,s=Math.max(.54,Math.min(H/830,W/1530,1.5)),w=W/s,h=H/s
  raceOverlay(r,W,H)
  if(!overlay&&!r.strike)return
@@ -428,7 +380,7 @@ world.addEventListener('webglcontextlost',event=>{
 world.addEventListener('webglcontextrestored',async()=>{
  try{
   const next=new Circuit(world);await next.prepare();visual=next
-  if(game){visual.render(game,cfg,mode);hudPass(game)}
+  if(phase==='paused'){visual.render(game,cfg,mode);hudPass(game)}
   lost=false;loaded=true;if(phase==='intro')playOpening();if(phase==='setup')previewTrack();previous=performance.now();$('recovering').hidden=true
   if(requestStart&&!game){requestStart=false;begin()}
  }catch(error){
@@ -541,7 +493,9 @@ function frame(now){
   requestAnimationFrame(frame);return
  }
  let dt=Math.max(0,Math.min(100,now-previous));previous=now
- if(phase==='play'){
+ if(['arrival','spectate','departure'].includes(phase)){
+  if(!document.hidden)try{sequenceStep(dt/1000)}catch(e){console.error(e);skipSequence()}
+ }else if(phase==='play'){
   try{
    fps+=.05*(1000/Math.max(4,dt)-fps);controls(game)
    if(phase==='play'){
@@ -551,8 +505,8 @@ function frame(now){
     visual.render(game,cfg,mode);hudPass(game)
     if(!muted)sound.update(game,cfg.team,mode)
     const line=sim.radio()
-    raceVoice.update(line,!muted&&speech,game.castUntil>game.elapsed)
     if(['finish','dnf'].includes(game.phase))done()
+    else raceVoice.update(line,!muted&&speech,game.castUntil>game.elapsed)
    }
   }catch(e){console.error(e);garage();dialog('Race interrupted',e.message,[['Race setup',()=>{}]])}
  }
@@ -560,8 +514,8 @@ function frame(now){
 }
 async function load(){
  try{
-  visual=new Circuit(world);await visual.prepare()
-  loaded=true;$('ready').textContent='ENTER';$('status').textContent=(visual.volume.enabled?'WebGPU sky + WebGL 2':'WebGL 2')+'   /   22 cars   /   500 Hz physics'
+  visual=new Circuit(world);await Promise.all([visual.prepare(),loadPortraits()]);paddockInit()
+  loaded=true;$('ready').textContent='Enter';$('status').textContent=(visual.volume.enabled?'WebGPU sky + WebGL 2':'WebGL 2')+'   /   22 cars   /   500 Hz physics'
   if(requestStart){requestStart=false;begin()}
  }catch(e){
   openingError(e);$('ready').textContent='Retry';$('status').textContent=e.message.slice(0,160)

@@ -1,11 +1,6 @@
 'use strict';
 const TAU=Math.PI*2, clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)), local=s=>s-Math.floor((s+2154.5)/4309)*4309;
-const teams=['Mercedes','Ferrari','McLaren','Red Bull Racing','Aston Martin','Alpine','Williams','Audi','Cadillac','Racing Bulls','Haas'];
-const palette=['#38e7d4','#ff3139','#ff8915','#468cff','#00bc92','#ff8aaf','#4393ff','#ff5b4e','#d1d7e1','#939aff','#eeeef0'];
-const driverCodes='ANT RUS LEC NOR PIA HAM HAD ALO GAS ALB SAI HUL LAW STR BOR COL PER BEA BOT LIN CAM VER'.split(' ');
-const chassis=['W17','SF-26','MCL40','RB22','AMR26','A526','FW48','R26','MAC-26','VCARB 03','VF-26'];
-const numbers=[12,63,16,1,81,44,6,14,10,23,55,27,30,18,5,43,11,87,77,41,51,3], seats=[0,2,3,21,7,8,9,11,16,12,17], lineUp=[0,0,1,2,2,1,3,4,5,6,6,7,9,4,7,5,8,10,8,9,10,3];
-const seat=(i,t)=>i===21?seats[t]:i===seats[t]?21:i,teamOf=(i,t)=>lineUp[seat(i,t)];
+// Championship identities and driver assignments live in grid.js.
 const xyz=(x,y,z)=>[x,y,z], add=(a,b)=>a.map((n,i)=>n+b[i]), sub=(a,b)=>a.map((n,i)=>n-b[i]), norm=a=>{let n=Math.hypot(...a)||1;return a.map(x=>x/n)}, cross=([a,b,c],[d,e,f])=>[b*f-c*e,c*d-a*f,a*e-b*d],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const matrix=(x,y,z,t)=>[...x,0,...y,0,...z,0,...t,1],move=(x=0,y=0,z=0)=>[1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1];
 function rx(t){let c=Math.cos(t),s=Math.sin(t);return [1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1]}
@@ -85,6 +80,7 @@ void main(){
  if(M==25&&abs(P.x)<.085&&P.z>.619)P.x*=.81+.30*smoothstep(.97,1.145,P.y);
  if((M==5||M==11||M==4)&&P.z< -1.8&&P.y>.62)P.y-=detail.x*(.12+.21*P.x);
  T=uv;
+ ${gridDecalGLSL}
  if(instances==1){
    mat3 basis=mat3(sideAxis,riseAxis,forwardAxis);
    W=anchor+basis*P;
@@ -774,12 +770,29 @@ void main(){
    c=mix(C.g>.48?vec3(.024,.091,.057):vec3(.118,.112,.10),dark,.34*chips)*(.54+v)*(1.-.48*wet);
    shine=.003+.047*wet*wet;
  }
+ else if(M==45){
+   // Project across the face of the exposed bank, including world height.
+   // A horizontal projection here stretched each texel into a vertical streak.
+   vec2 ax=vec2(W.z,-W.y),az=vec2(W.x,-W.y);
+   float k=smoothstep(.2,.8,abs(n.x));
+   float vein=mix(texture(landscape,az*.19).g,texture(landscape,ax*.19).g,k);
+   float coat=noise(W.xz*.37+W.y*vec2(.22,.31))+.29*vein;
+   float moss=smoothstep(.37,.89,coat);
+   c=mix(vec3(.095,.065,.034),vec3(.057,.094,.029),moss)*(.46+.8*vein);
+   if(mapped&&dist<125.){
+    vec3 rock=mix(texture(scanMap,vec3(az*.48,3.)).rgb,texture(scanMap,vec3(ax*.48,3.)).rgb,k);
+    vec3 leaf=mix(texture(scanMap,vec3(az*.41,0.)).rgb,texture(scanMap,vec3(ax*.41,0.)).rgb,k);
+    vec3 face=mix(rock,leaf,moss);
+    c=mix(c,face*face,.7*(1.-smoothstep(78.,125.,dist)));
+   }
+   c*=1.-wet*.4;shine=.004+.012*wet;
+ }
  else if(M==40){
-   float tur=noise(W.xz*.32+W.y*.4),height=texture(landscape,W.xz*.46).g;
+   float tur=noise(W.xz*.32+W.y*.4),height=texture(landscape,W.xz*.46+W.y*vec2(.26,.19)).g;
    float roots=abs(fract(noise(W.xz*.63+height*.024)*5.)-.5);
    float bed=smoothstep(.48,.7,tur+height*.25);
    c=mix(vec3(.097,.071,.044),vec3(.051,.075,.023),bed)*(.41+height+.18*noise(W.xz*23.));
-   c=mix(c,vec3(.047,.027,.012),.81*(1.-smoothstep(.016,.045,roots))*(1.-bed));
+   c*=.93+.07*smoothstep(.01,.08,roots);
    if(mapped&&dist<74.){
     vec2 q=W.xz+W.y*vec2(.49,.36);
     vec3 face=mix(texture(scanMap,vec3(q/1.3,3.)).rgb,texture(scanMap,vec3(q/2.51,0.)).rgb,bed);
@@ -815,7 +828,7 @@ void main(){
    shine=M==10?.006:.033+.014*wet+aa*sheen*sheen*.032;
  }
  else if(M==11||M==5||M==24){if(M==24&&detail.y>.82)discard;shine=.052+.019*wet;
-   if(M==11&&detail.w==4.)c=mix(c,vec3(.78,.01,.02),1.-smoothstep(.04,.065,abs(P.y-P.z*.42-.68)));}
+   ${gridPaintGLSL}}
  else if(M==6){shine=.26;c*=.24;if(detail.z>0.&&dist<1.4&&abs(P.x)>.36){frag=vec4(texture(mirror,vec2((P.x<0.?.57:.03)+(1.-T.x)*.39,1.-T.y*.78-.1)).rgb*.88,0.);return;}}
  else if(M==7){
    float signal=max(night*.69,max(rain,wet));
@@ -1043,6 +1056,7 @@ function surfaceTags(buffer,ids){
    for(let j=first;j<first+count;j+=3){
     const a=ids[j]*24,mat=initial[ids[j]],color=(b[a+22]<<16)+(b[a+21]<<8)+b[a+20]
     let kind=0
+    if((mat===2&&color===0x394837)||(mat===20&&color===0x59645e))kind=45
     if(mat===19&&(color===0x147053||color===0xf3efe0||color===0xf2cb20))kind=37
     if(mat===19&&color===0x12836a)kind=43
     if(mat===20&&color===0x596267)kind=38
@@ -1176,6 +1190,19 @@ class Verge {
   }
   function addAt(name,s,m,value=rnd()){
    const k=Math.min(33,Math.floor(s/128))
+   // Test the outer reach, including wind sway, against *every* stretch
+   // of nearby road. A hairpin can put the next lane behind the barrier.
+   if(name==='grove'||name==='fern'||name==='turf'){
+    const spread=Math.max(Math.hypot(m[0],m[2]),Math.hypot(m[8],m[10]))
+    const radius=name==='grove'?.5*spread+.49:name==='fern'?spread+.16:.34*spread
+    if(!clearOfTrack(m[12],m[14],radius))return
+   }
+   if(name==='bank'){
+    for(let i=0;i<=12;i++)for(let j=0;j<=3;j++){
+     const x=-11.2*i/12,z=j/3
+     if(!clearOfTrack(m[12]+x*m[0]+z*m[8],m[14]+x*m[2]+z*m[10],1.9))return
+    }
+   }
    rows[name][k].push(...m.slice(0,3),...m.slice(4,7),...m.slice(8,11),...m.slice(12,15),value)
   }
   function axes(o,ang,w,h,z=w){
@@ -1235,8 +1262,23 @@ class Verge {
    }
    quad([2.03,11.06,-.78],[2.03,11.06,.78],[1.43,10.08,.78],[1.43,10.08,-.78],0xeceff8,41)
   })
-  const sites=[]
-  for(let s=0;s<4309;s+=4)sites.push(sample(s))
+  const sites=[],lanes=new Map()
+  for(let s=0;s<4309;s++){
+    const q=sample(s)
+    if(!(s%4))sites.push(q)
+    const key=Math.floor(q.x/24)*4096+Math.floor(q.z/24)
+    if(!lanes.has(key))lanes.set(key,[])
+    lanes.get(key).push(q)
+  }
+  function clearOfTrack(x,z,radius){
+    const reach=radius+14
+    for(let i=Math.floor((x-reach)/24);i<=Math.floor((x+reach)/24);i++)
+     for(let j=Math.floor((z-reach)/24);j<=Math.floor((z+reach)/24);j++){
+      const near=lanes.get(i*4096+j)
+      if(near)for(const q of near)if((x-q.x)**2+(z-q.z)**2<(q.w+1.75+radius)**2)return false
+     }
+    return true
+  }
   function free(p,margin,s){
    for(let k=0;k<sites.length;k++){
     const t=sites[k],x=t.x-p[0],z=t.z-p[2]
@@ -1519,6 +1561,50 @@ function detailModel(g,buffer,ids,name){
  g.bindVertexArray(null)
  return {vao,buf,count:used/13}
 }
+// Infill beyond the runoff follows adjacent track elevations. The original
+// road, kerbs, pit lane, trees, fences and driving surface stay in place.
+function infieldMesh(){
+ const nx=211,nz=302,dx=5,left=-805,top=-905
+ const h=new Float32Array(nx*nz).fill(80),sums=new Float32Array(h.length),weights=new Float32Array(h.length)
+ for(let s=0;s<4309;s+=2){
+  const q=sample(s),cx=Math.round((q.x-left)/dx),cz=Math.round((q.z-top)/dx)
+  for(let z=Math.max(cz-26,0);z<=Math.min(cz+26,nz-1);z++)
+   for(let x=Math.max(cx-26,0);x<=Math.min(cx+26,nx-1);x++){
+    const a=left+dx*x-q.x,b=top+dx*z-q.z,r=Math.sqrt(a*a+b*b)
+    if(r>=130)continue
+    const k=z*nx+x,w=(1-r/130)**2/(24+r*r)
+    const d=-a*Math.cos(q.a)+b*Math.sin(q.a)
+    const edge=sim.track[12*s+(d<0?9:10)]
+    const y=q.y+q.b*clamp(d,-edge,edge)
+    const offset=r-edge
+    h[k]=Math.min(h[k],y-1.9+.47*Math.max(0,offset-5))
+    sums[k]+=w*(y-2.9-.085*Math.max(0,offset))
+    weights[k]+=w
+   }
+ }
+ const v=new Float32Array(nx*nz*13),ids=[]
+ for(let i=0;i<h.length;i++){
+  const a=weights[i],y=(sums[i]-7.6*.00038)/(a+.00038)
+  h[i]=Math.min(h[i],y+.65*Math.sin(i%nx*.29)*Math.cos(Math.floor(i/nx)*.45))
+ }
+ for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
+  const i=z*nx+x
+  const normal=norm([h[i-1]-h[i+1]||0,dx*2,h[i-nx]-h[i+nx]||0])
+  v.set([left+x*dx,h[i],top+z*dx,...normal,0,.8,0,.20,.372,.28,2/255],i*13)
+  if(x&&z&&Math.max(h[i],h[i-1],h[i-nx],h[i-nx-1])> -7.49)ids.push(i,i-nx,i-1,i-1,i-nx,i-nx-1)
+ }
+ return {v,ids:new Uint32Array(ids)}
+}
+function buildInfield(g){
+ const {v,ids}=infieldMesh(),vao=g.createVertexArray()
+ g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,v,g.STATIC_DRAW)
+ for(const [index,size,offset] of [[0,3,0],[1,4,3],[2,2,7],[3,4,9]]){
+   g.enableVertexAttribArray(index);g.vertexAttribPointer(index,size,g.FLOAT,false,52,offset*4)
+ }
+ g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,ids,g.STATIC_DRAW)
+ g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,null)
+ return ()=>{g.bindVertexArray(vao);g.drawElements(g.TRIANGLES,ids.length,g.UNSIGNED_INT,0);g.bindVertexArray(null)}
+}
 class Circuit {
  constructor(canvas){this.canvas=canvas;this.g=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});this.spray=[];}
  async prepare(){
@@ -1530,7 +1616,7 @@ class Circuit {
   g.texStorage3D(g.TEXTURE_2D_ARRAY,11,g.RGBA8,1024,1024,10)
   g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MIN_FILTER,g.LINEAR)
   g.activeTexture(g.TEXTURE0)
-  this.limit=Math.min(g.getParameter(g.MAX_RENDERBUFFER_SIZE),...g.getParameter(g.MAX_VIEWPORT_DIMS))
+  this.limit=Math.min(g.getParameter(g.MAX_TEXTURE_SIZE),g.getParameter(g.MAX_RENDERBUFFER_SIZE),...g.getParameter(g.MAX_VIEWPORT_DIMS))
   const p=this.program=g.createProgram()
   for(let [type,source] of [[g.VERTEX_SHADER,vs],[g.FRAGMENT_SHADER,fs]]){
    let shader=g.createShader(type);g.shaderSource(shader,source);g.compileShader(shader)
@@ -1547,6 +1633,7 @@ class Circuit {
   // Each section includes scenery and run-off on both sides of the asphalt.
   // Bounds in world space keep neighbouring legs of the circuit in view.
   const vertices=new Float32Array(buffer,0,offset/4),ids=new Uint32Array(buffer,offset)
+  paintGrid(buffer,ids)
   surfaceTags(buffer,ids)
   let end=0
 
@@ -1600,7 +1687,7 @@ class Circuit {
   await img.decode()
   let u=this.u={}
   for(let n of ['scanMap','mapped','volumeReady','contact','sceneHDR','botany','instances','tier','towers[0]','eye','vp','model','env','detail','footprint[0]','carHeight[0]','atlas','mirror','surfaceMap','reflection','wakes[0]','lamps[0]','plane','passMode','cameraMode','screen','climate','sunFrame','sunDepth','landscape','weather','lightDir','daylight','entry','teamPaint[0]','dash','weave','roughMap','normals','probe','cloudHDR','tar','stormHDR'])u[n]=g.getUniformLocation(p,n)
-  this.atlas=g.createTexture();g.bindTexture(g.TEXTURE_2D,this.atlas);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img)
+  this.atlas=g.createTexture();g.bindTexture(g.TEXTURE_2D,this.atlas);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,gridAtlas(img))
   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR)
   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAX_LEVEL,4);g.generateMipmap(g.TEXTURE_2D)
   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR)
@@ -1656,6 +1743,7 @@ class Circuit {
    if(ext&&(unit===13||unit===5))g.texParameterf(g.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
   }))
   for(let [key,unit] of [['landscape',5],['cloudHDR',12],['tar',13],['stormHDR',14],['dash',6],['weave',7],['roughMap',8],['normals',9],['probe',11]])g.uniform1i(u[key],unit)
+  this.infield=buildInfield(g)
   this.verge=new Verge(g);g.uniform1i(u.botany,10)
   g.uniform1i(u.scanMap,15)
   this.scanJob=loadSurfaces(this).catch(e=>console.warn('Roadside maps offline',e))
@@ -1712,7 +1800,7 @@ class Circuit {
     
     if(!this.inView(box,m))continue
     const origin=centre
-    if(origin){
+    if(origin&&!this.currentRace?.lens?.aerial){
       let x=Math.max(0,Math.abs(origin.x-box.x)-box.dx),z=Math.max(0,Math.abs(origin.z-box.z)-box.dz)
       let far=reverse?201:box.k<0?[1480,940,760][this.tier]:[810,476,348][this.tier]
       if(x*x+z*z>far*far||this.weather.rain>.55&&x*x+z*z>125000)continue
@@ -1722,6 +1810,7 @@ class Circuit {
     const [start,count]=d>reach*reach?box.far:[box.start,box.count]
     if(count)g.drawElements(g.TRIANGLES,count,g.UNSIGNED_INT,start*4)
   }
+  if(!reverse)this.infield()
   this.verge.draw(this,s,reverse?3:0)
  }
  project(m,x=0,y=0,z=0){let a=mul2(this.vp,m),p=point(a,x,y,z),d=a[3]*x+a[7]*y+a[11]*z+a[15];return [(1+p[0]/d)/2,(1-p[1]/d)/2,d]}
@@ -1741,7 +1830,7 @@ class Circuit {
   }
   this.verge.draw(this,p.s,5)
   if(this.currentRace?.pitRun?.time>0)serviceCrew(this,this.currentRace,cfg.team,true)
-  for(let a of cars)if(local(a.s-p.s)<71)a===p?this.draw('car'+seat(21,cfg.team),a.mat):this.draw('lod'+teamOf(a.id,cfg.team),a.mat)
+  for(let a of cars)if(local(a.s-p.s)<71)a===p?this.draw('car'+seat(p.id,cfg.team),a.mat):this.draw('lod'+teamOf(a.id,cfg.team),a.mat)
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,this.depthTexture);g.activeTexture(g.TEXTURE1)
  }
  roadSurface(r){
@@ -1782,16 +1871,18 @@ class Circuit {
   if(mode!==5&&cfg.quality===1&&typeof fps==='number'&&r.phase==='race'){
    const dt=r.elapsed-(this.lastScaleTime??-3)
    if(dt>1.85||dt<0){
-    const prior=this.autoScale??.82
-    this.autoScale=clamp(prior+(fps<38?-.07:fps>55?.035:0),.68,1)
+    const prior=this.autoScale??1
+    this.autoScale=clamp(prior+(fps<38?-.05:fps>55?.035:0),.8,1)
     this.lastScaleTime=r.elapsed
    }
   }
-  let scale=cfg.quality===0?1.65:cfg.quality===1?1:.73
-  let density=Math.min(Math.max(window.devicePixelRatio||1,cfg.quality===0?1.42:1),scale,(cfg.quality===0?3840:1920)/innerWidth)
-  if(mode===5)density=Math.min(Math.max(window.devicePixelRatio||1,1.25),cfg.filmScale||1,2560/innerWidth,1440/innerHeight)
-  density=Math.min(density,this.limit/Math.max(innerWidth,innerHeight))
-  let w=Math.max(1,Math.floor(innerWidth*density)),h=Math.max(1,Math.floor(innerHeight*density))
+  // Use the same resolution budget for the drive and the two broadcast cameras.
+  // Preserve the canvas aspect ratio on HiDPI and portrait displays.
+  const tier=cfg.quality,dpr=window.devicePixelRatio||1
+  const cap=[3840*2160,2560*1440,1920*1080][tier]
+  const targetScale=[Math.max(1.6,dpr),Math.max(1,dpr),Math.max(.85,dpr*.8)][tier]
+  const density=Math.min(targetScale,[2.5,1.6,1][tier],Math.sqrt(cap/(innerWidth*innerHeight)),this.limit/Math.max(innerWidth,innerHeight))
+  let w=Math.max(1,Math.round(innerWidth*density)),h=Math.max(1,Math.round(innerHeight*density))
   if(mode===5&&r.lens.showcase){
     const a=r.lens.aspect
     h=Math.min(this.limit,Math.floor(h*.99),Math.floor(this.limit/a))
@@ -1804,7 +1895,7 @@ class Circuit {
   // Keep the canvas and final shading at output resolution. In Balanced the
   // geometry pass uses a jittered sub-grid, then resolves against full-size history.
   if(cfg.quality===1&&!cfg.record&&!r.lens?.showcase){
-    const factor=cfg.native?1:clamp(this.autoScale??.82,.68,1)
+    const factor=cfg.native?1:clamp(this.autoScale??1,.8,1)
     w=Math.max(1,Math.round(w*factor));h=Math.max(1,Math.round(h*factor))
   }
   this.fx.resize(w,h,cfg.quality);if(mode===0)dashTexture(this,r)
@@ -1830,7 +1921,8 @@ class Circuit {
   g.uniform4f(u.daylight,wx.noon,wx.sun,wx.night,wx.morning)
   g.uniform4f(u.lightDir,...wx.light,wx.drift)
   g.uniform3fv(u.eye,point(vehicle,0,1.14,0))
-  g.uniform4f(u.weather,wx.exposure,wx.fog,r.rpm,wx.heat)
+
+  g.uniform4f(u.weather,wx.exposure,r.lens?.aerial?Math.min(wx.fog,0.00021+wx.rain*.00012):wx.fog,r.rpm,wx.heat)
   const cover=wx.cloud
   if(this.sortedAt===undefined||Math.abs(local(this.sortedAt-s))>35){
     this.sortedAt=s
@@ -1839,7 +1931,7 @@ class Circuit {
     for(let batch of this.verge.batches)batch.ranges.sort((a,b)=>Math.abs(local(a.s-s))-Math.abs(local(b.s-s)))
   }
 
-  let mirrorWet=this.hasReflect&&wx.wet>.085
+  let mirrorWet=!r.lens?.aerial&&this.hasReflect&&wx.wet>.085
   let shadows=this.shadows&&wx.night<.88&&cover<.8
   g.uniform1i(u.cameraMode,mode)
   g.uniform4f(u.screen,w,h,mirrorWet?1:0,shadows?(cfg.quality===0?2:1):0)
@@ -1896,7 +1988,7 @@ class Circuit {
    // Shift the optical centre to keep the two lead cars clear of the title.
    for(let j=0;j<16;j+=4){
     this.vp[j]+=(r.lens.film?r.lens.shift||0:r.lens.showcase?.084:portrait?0:.30)*this.vp[j+3]
-    this.vp[j+1]-=(!r.lens.showcase&&portrait?.26:0)*this.vp[j+3]
+    this.vp[j+1]-=(!r.lens.showcase&&!r.lens.film&&portrait?.26:0)*this.vp[j+3]
    }
   }else this.vp=camera(eye,target,[mode>=3?0:q.b+r.roll+headState[2],1,0],w/h,Math.max(fov,w/h<1.3?1.44:0))
   if(cfg.quality!==2&&this.fx.active&&!r.lens?.showcase){
@@ -1960,7 +2052,7 @@ class Circuit {
    if(mode===2&&player)continue
    this.hero=player&&cfg.quality!==2||cfg.quality===0&&Math.abs(d)<12
    this.draw('car'+j,m,c,player?r.front:0,player?r.rear:0)
-   if(!player||mode!==0)this.draw('head'+c,m)
+   if(!player||mode!==0&&!r.lens?.cockpit)this.draw('head'+c,m)
    for(let i=0;i<4;i++){
     let f=i<2,side=i%2?1:-1,tyre=r.tires[i],rad=f?.3525:.355
     if(player&&r.pitRun&&r.pitRun.serviceTime>.33&&!r.pitRun.fitted)continue
@@ -1977,8 +2069,8 @@ class Circuit {
    this.hero=false
   }
   this.wheel=mul(vehicle,move(0,.781,.456),rx(.205),rz(clamp(r.steer*5.7,-2.52,2.52)))
-  if(mode!==2){
-   renderModel(this,'wheel','wheel'+t,this.wheel,t,seat(21,t))
+  if(mode!==2&&!r.lens?.aerial&&!r.lens?.broadcast){
+   renderModel(this,'wheel','wheel'+t,this.wheel,t,seat(p.id,t))
    if(this.meshes?.wheel)this.draw('gloves'+t,this.wheel)
    for(let side of [-1,1]){
     let wrist=point(this.wheel,side*.183,-.081,-.065),elbow=point(vehicle,side*.233,.491,.137),z=sub(wrist,elbow),x=norm(cross([0,1,0],z)),y=norm(cross(z,x))

@@ -71,7 +71,7 @@ function F(e,t,n=P[e]){return N[e]*(e<3?1-.69*t:e===3?1-.24*t:1-.06*t)*r(1-M((n-
 return Math.sin(n*Math.atan(i-r*(i-Math.atan(i))))}
 let I=()=>({steer:0,gas:0,brake:0,boost:!1}),L=e=>-6-e*8,R=e=>e%2?3:-3;
 function z(e){return{temp:P[e]-7,inner:P[e]-6,outer:P[e]-9,core:P[e]-9,wear:0,dirt:0,pressure:153,leak:0,bend:0,omega:0,slip:0,alpha:0,load:0,stroke:0,brake:210}}
-let ne=[1.853,1.853,-1.547,-1.547],re=[.81,-.81,.7625,-.7625],B=[0,123,159,195,231,263,290,318,354],V=[[2.54,0,.2,.93,0],[2.18,0,.36,.19,0],[.04,0,1.32,.74,2],[-2.1,0,.27,.71,1],...[0,1,2,3].map(e=>[ne[e],re[e],.35,e<2?.14:.188,3+e])],H=(e,t)=>({id:e,s:L(t),d:R(t),v:0,vd:0,theta:0,power:.92,finished:0,tyre:0,temp:80,wear:0,aero:!1,attack:!1,delay:.14+t*67%17/45,target:R(t),service:0,stops:0,pitState:null,passId:-1,box:false,rolling:false,spin:0,deflect:0,cmdVd:0});
+let ne=[1.853,1.853,-1.547,-1.547],re=[.81,-.81,.7625,-.7625],B=[0,123,159,195,231,263,290,318,354],V=[[2.54,0,.2,.93,0],[2.18,0,.36,.19,0],[.04,0,1.32,.74,2],[-2.1,0,.27,.71,1],...[0,1,2,3].map(e=>[ne[e],re[e],.35,e<2?.14:.188,3+e])],H=(e,t)=>({id:e,s:L(t),d:R(t),v:0,vd:0,theta:0,power:.92,finished:0,split:null,fast:0,completed:0,tyre:0,temp:80,wear:0,aero:!1,attack:!1,delay:.14+t*67%17/45,target:R(t),service:0,stops:0,pitState:null,passId:-1,box:false,rolling:false,spin:0,deflect:0,cmdVd:0});
 var U=class Race{constructor(e){this.phase=`grid`;
 this.timer=0;
 this.elapsed=0;
@@ -176,7 +176,7 @@ this.limit=0;
 this.pos=0;
 this.gridIndex=0;
 this.launch=0;
-this.cfg=Object.assign({},e),this.gridIndex=e.grid-1,this.pos=e.grid;
+this.spec=gridTeams[e.team??3];this.cfg=Object.assign({},e),this.gridIndex=e.grid-1,this.pos=e.grid;
 let t=Array.from({length:21},(e,t)=>t);
 t.splice(this.gridIndex,0,21),this.cars=t.map(H),this.p=this.cars[this.gridIndex],this.next=this.tyre=e.tyre,this.tires=Array.from({length:4},()=>z(this.tyre)),this.fuel=e.laps*1.31+3.2,this.atmosphere(!0),this.cars.forEach(e=>{e.tyre=e.id===21?this.tyre:this.wet>.8?4:this.wet>.2?3:1,e.temp=P[e.tyre]-6}),this.speedPlan(),this.say(`Radio check. P`+e.grid+` on the grid. `+A[this.tyre]+` tyres fitted.`,12)}
 rand(){return this.seed=1664525*this.seed+1013904223>>>0,this.seed/4294967296}
@@ -364,10 +364,10 @@ let O=this.pedal,k=this.pedalB;
 if(this.pit&&f<v-1&&!p.brake&&(O=Math.max(.48,O)),c||b){if(c||b&&O>.01){k=Math.max(k,r((f-v)*.36)),O*=r((v-f)*.55+.16)}this.pit&&(k=Math.max(k,r((f-v)*.48)))}this.gas=O*=1-k,this.brake=k,this.cut=Math.max(0,this.cut-t),!m&&!this.cut&&(g>B[this.gear]*.966&&this.gear<8&&(this.gear++,this.cut=.065),this.gear>1&&g<B[this.gear-1]*.79&&(this.gear--,this.cut=.085));
 let A=this.gear||1;
 this.rpm=r(Math.max(3700+O*4700,g/B[A]*13350),3500,15e3),this.turbo+=(O*this.rpm/12800-this.turbo)*t*(O>this.turbo?4.5:7),l.aero=(u>795&&u<1350||u>3435||u<270)&&O>.8&&k<.01&&!this.manualAero&&Math.abs(this.steer)<.035;
-let j=.5*(101325*Math.pow(1-225577e-10*(740+d.y),5.25588)/(287.05*(273.15+this.air)))*M(f+this.wind*Math.cos(d.a)),N=j*((l.aero?.46:.79)+this.front*.095+this.floor*.13)*(1-.22*this.tow),I=j*(l.aero?1.48:3.26)*r(1-3*Math.max(0,this.z),.6,1),z=I*.425*(1-this.tow*.18)*(1-.45*this.front)*(1-.28*this.floor),V=I*.575*(1-.49*this.rear)*(1-.2*this.floor);
+let j=.5*(101325*Math.pow(1-225577e-10*(740+d.y),5.25588)/(287.05*(273.15+this.air)))*M(f+this.wind*Math.cos(d.a)),N=j*((l.aero?.46:.79)+this.front*.095+this.floor*.13)*(1-.22*this.tow),I=j*this.spec.aero*(l.aero?1.48:3.26)*r(1-3*Math.max(0,this.z),.6,1),z=I*.425*(1-this.tow*.18)*(1-.45*this.front)*(1-.28*this.floor),V=I*.575*(1-.49*this.rear)*(1-.2*this.floor);
 this.load=z+V;
-let H=l.attack&&this.ready&&u>3435,U=r((355-g)/(H?18:65)),W=4e5*O*(.65+.35*r(this.turbo))*(this.cut>.04?.25:1)*r(this.rpm/10300,.46,1)*r((15e3-this.rpm)/850),G=H||p.boost?1:this.strategy===2?.5:this.strategy===1?.25:0;
-this.deploy=r(Math.min(35e4*O*G*U,this.ers*1e6/t,(8.5+(H?.5:0)-this.used)*1e6/t),0,35e4)*r(f/15);
+let H=l.attack&&this.ready&&u>3435,U=r((355-g)/(H?18:65)),W=4e5*this.spec.speed*O*(.65+.35*r(this.turbo))*(this.cut>.04?.25:1)*r(this.rpm/10300,.46,1)*r((15e3-this.rpm)/850),G=H||p.boost?1:this.strategy===2?.5:this.strategy===1?.25:0;
+this.deploy=r(Math.min(35e4*this.spec.boost*O*G*U,this.ers*1e6/t,(8.5+(H?.5:0)-this.used)*1e6/t),0,35e4*this.spec.boost)*r(f/15);
 let K=Math.min(35e4,(k*.68+(1-O)*.15+(this.strategy===0?.25:0))*35e4,Math.max(0,8.5-this.regen)*1e6/t,Math.max(0,4-this.ers)*1e6/t)*r(f/9);
 this.ers=r(this.ers+(K-this.deploy)*t/1e6,0,4),this.used+=this.deploy*t/1e6,this.regen+=K*t/1e6,this.power=W+this.deploy,this.fuel=Math.max(.2,this.fuel-t*W/(.48*435e5)),this.engine+=t*(W/104e3-(this.engine-this.air)*(.028+f*44e-5)*(1-.6*this.floor)),this.battTemp+=t*(this.deploy/24e4-(this.battTemp-this.air)*.037);
 let q=Math.min(this.power/Math.max(8,f),15500*O*123/B[A]),J=this.mass,Y=-N-J*n*d.g,X=-J*n*d.b,ie=0,ae=0,Z=0,oe=0;
@@ -384,7 +384,7 @@ let N=J*n*(c?.2275:.2725),I=r(N+M,0,22500);
 ae+=I-N,Z+=s*I,oe-=o*I;
 let L=r((w*(2.2+2.5*Math.pow(Math.max(0,Math.sin(u*.063+p*1.4)),12))-[.1,.1,.1,2.5,6.5][this.tyre])*.37)*r((g/(6.35*Math.sqrt(Math.max(60,a.pressure)))-1)*.5,0,.82);
 this.hydro=Math.max(this.hydro,L),a.load=I*(1-L);
-let R=F(this.tyre,w,(a.temp+a.core)*.5)*(1-.14*a.wear-.34*Math.pow(a.wear,5))*(1-.25*a.dirt)*(1-.1*r(Math.abs(p-d.line)/6))*(1-.24*(1-a.pressure/153));
+let R=this.spec.handling*F(this.tyre,w,(a.temp+a.core)*.5)*(1-.14*a.wear-.34*Math.pow(a.wear,5))*(1-.25*a.dirt)*(1-.1*r(Math.abs(p-d.line)/6))*(1-.24*(1-a.pressure/153));
 x&&(R=S?.57:.46-.24*w),(y||v)&&(R*=.94-.32*w);
 let z=a.load*R*r(1-.042*(a.load/3400-1),.74,1.06),B=(c?Math.atan(Math.tan(this.steer)/(1-s*Math.tan(this.steer)/3.4)):0)+a.bend,V=Math.max(0,f-this.rate*s),H=this.lat+o*this.rate,U=a.omega*E-V,W=U/Math.max(4,V);
 a.slip+=r(t*Math.max(12,V)/.28)*(r(W,-1,1)-a.slip),a.alpha+=r(t*Math.max(10,V)/.42)*(Math.atan2(H,Math.max(4,V))-B-a.alpha);
@@ -397,7 +397,7 @@ f<5&&($=i(r((se-Q)/E,-z,z),$,r((f-1)/4))),a.omega=r(a.omega+t*(se-Q-$*E-.0015*I)
 let ue=$*Math.cos(B)-le*Math.sin(B),de=le*Math.cos(B)+$*Math.sin(B);
 Y+=ue,X+=de,ie+=de*(o-.032)-ue*s,Z+=de*.28,oe-=ue*.28;
 let fe=(Math.abs($*U)+Math.abs(le*(H-B*V)))*2e-4+f*.026+a.brake*.0015,pe=(a.temp-this.road)*(.006+47e-5*Math.pow(f,.8)+w*.013);
-a.temp=r(a.temp+t*(fe-pe+(a.core-a.temp)*.23),this.air,190),a.inner+=t*((a.temp-a.inner)*.45+Math.abs(a.bend)*90+.18),a.outer+=t*((a.temp-a.outer)*.45+Math.abs(de)*8e-5),a.core+=t*((a.temp-a.core)*.115-(a.core-this.air)*.005),a.wear=r(a.wear+t*(f/([.53,.69,.87,.65,.64][this.tyre]*4309*Math.min(35,this.cfg.laps))*(this.phase==="race"?1:.045)+fe*27e-6+Math.max(0,a.temp-P[this.tyre]-14)*25e-6)),a.wear>=1&&(a.leak=Math.max(a.leak,8)),this.water[C]=Math.max(0,w-t*f*I*22e-9)}
+a.temp=r(a.temp+t*(fe-pe+(a.core-a.temp)*.23),this.air,190),a.inner+=t*((a.temp-a.inner)*.45+Math.abs(a.bend)*90+.18),a.outer+=t*((a.temp-a.outer)*.45+Math.abs(de)*8e-5),a.core+=t*((a.temp-a.core)*.115-(a.core-this.air)*.005),a.wear=r(a.wear+t*(f/([.53,.69,.87,.65,.64][this.tyre]*4309*Math.max(4,Math.min(35,this.cfg.laps)))*(this.phase==="race"?1:.045)+fe*27e-6+Math.max(0,a.temp-P[this.tyre]-14)*25e-6)),a.wear>=1&&(a.leak=Math.max(a.leak,8)),this.water[C]=Math.max(0,w-t*f*I*22e-9)}
 if(this.sink=r(this.sink+t*(this.surface===3?.034+k*.07:-.14),0,.12),this.off=this.surface>=2?this.off+t:0,(this.z<-.034||this.front>.85||this.tires.some(e=>e.pressure<50))&&(ae+=Math.max(0,-.034-this.z)*54e4,this.sparks=r(f/35),Y-=f*6),this.vz=r(this.vz+t*(ae-this.load)/J,-5,5),this.z=r(this.z+t*this.vz,-.085,.42),this.rollV=r(this.rollV+t*(Z-320*this.rollV)/150,-4,4),this.roll=r(this.roll+t*this.rollV,-.32,.32),this.pitchV=r(this.pitchV+t*(oe+z*1.853-V*1.547-530*this.pitchV)/1150,-2,2),this.pitch=r(this.pitch+t*this.pitchV,-.22,.22),this.gx=i(this.gx,Y/(J*n),.08),this.gy=i(this.gy,X/(J*n),.08),l.v=r(f+t*((Y-103)/J+this.rate*this.lat),0,105),this.rate=r(this.rate+t*((ie+this.pull*j*.11)/1250-this.rate*.58),-3.2,3.2),this.lat=r(this.lat+t*(X/J-this.rate*f),-36,36),!m||this.pit){let e=f*Math.tan(this.steer)/3.4,a=F(this.tyre,this.wet)*(n+this.load/J)/Math.max(f,3),o=(h||this.pit?13:4)*(this.surface>1?.4:1);
 if(this.rate=i(this.rate,r(e,-a,a),t*o),this.lat*=1-t*o*.45,b){let e=r((y-l.d)*.11,-.25,.25),n=d.k*f+r(s(e-l.theta)*4.3,-.83,.83);
 this.rate=i(this.rate,r(n,-a*1.08,a*1.08),t*44*(this.pit?1:1-blend))}}f<3&&(this.lat*=.91,this.rate=i(this.rate,this.steer*f/3.4,.15));
@@ -506,8 +506,7 @@ function radius(p,x,y){return Math.abs(p[5]*x+p[6]*y)*p[2]+Math.abs(p[5]*y-p[6]*
 // car on the same clock so an opponent never jumps across a wing in one step.
 // Plan against traffic before tracking the ideal line. Distances are metres,
 // velocities are metres per second. All drivers see the same lap-wrapped course.
-var gridSeats=[0,2,3,21,7,8,9,11,16,12,17];
-var seatTeams=[0,0,1,2,2,1,3,4,5,6,6,7,9,4,7,5,8,10,8,9,10,3];
+var gridSeats=seats,seatTeams=lineUp;
 function raceSeat(u,id){var s=gridSeats[u.cfg.team];return id===21?s:id===s?21:id;}
 function raceTeam(u,c){return seatTeams[raceSeat(u,c.id)];}
 function planRivals(u,formation){
@@ -551,8 +550,9 @@ function planRivals(u,formation){
    if(entry>=-429&&entry<0)c.box=false;
   }
   c.temp+=(P[c.tyre]+(speed-43)*.17-c.temp)*.001;
-  var grip=F(c.tyre,wet,c.temp)*(1-.18*c.wear);
-  var desired=u.limits[Math.floor(x)]*Math.sqrt(grip/u.baseGrip)*(.931-i*.003)*skill.pace;
+  var spec=gridTeams[raceTeam(u,c)];
+  var grip=spec.handling*F(c.tyre,wet,c.temp)*(1-.18*c.wear);
+  var desired=u.limits[Math.floor(x)]*Math.sqrt(grip/u.baseGrip)*(.931-i*.003)*skill.pace*(Math.abs(track.k)>.002?Math.sqrt(spec.aero):Math.cbrt(spec.speed));
   var rail=Math.max(1.2,Math.min(track.w,D(a(x+speed*.32)).w)-1.29);
   var goal=track.line*skill.line+skill.error*Math.sin(.028*x+3.19*i);
   var box=c.box&&!formation;
@@ -643,7 +643,7 @@ function planRivals(u,formation){
   c.aero=!box&&(x>785&&x<1355||x>3440||x<280)&&speed>40;
   c.attack=canPass&&leadDist<42&&c.power>.15&&x>3435;
   c.power=r(c.power+(desired<speed?.0012:c.aero?-.00045:.00004));
-  var drive=Math.min(grip*n*.65,(c.attack?705000:585000)/((speed+1)*810)-.00057*speed*speed);
+  var drive=Math.min(grip*n*.65,(c.attack?705000*spec.boost:585000*spec.speed)/((speed+1)*810)-.00057*speed*speed);
   var decel=Math.max(grip*(10+.0016*speed*speed)*skill.brake,Math.min(36,emergency));
   c.v=Math.max(0,speed+r(desired-speed,-.02*decel,.02*drive*skill.drive));
   u.water[cell]=Math.max(0,wet-c.v*.000008);
@@ -700,12 +700,18 @@ function pitRival(u,c){
  if(x+move>=510){c.pitState=null;c.box=false;c.cmdVd=c.vd=0;c.theta=0;c.deflect=c.spin=0;}
 }
 
+function crossing(u,c){
+ if(c.s<c.completed*4309)return
+ if(c.split!==null)c.fast=Math.min(c.fast||Infinity,u.raceTime-c.split)
+ c.split=u.raceTime
+ if(c.completed++===u.cfg.laps)c.finished=u.raceTime
+}
 function advanceTraffic(u,formation){
     var cars=u.cars;
     for(var i=0;i<cars.length;i++){
         var c=cars[i];
         if(c===u.p||c.finished||!c.rolling)continue;
-        if(c.pitState){pitRival(u,c);continue;}
+        if(c.pitState){pitRival(u,c);if(!formation)crossing(u,c);continue;}
         var grip=1-.27*u.wet;
         c.s+=c.v*.002;
         c.vd+=r(c.cmdVd-c.vd,-.028*grip,.028*grip);
@@ -715,7 +721,7 @@ function advanceTraffic(u,formation){
         c.theta=r(Math.atan2(c.vd,c.v+2),-.215,.215)+r(c.deflect,-.75,.75);
         var edge=D(a(c.s)).w+1.45;
         if(Math.abs(c.d)>edge){c.d=Math.sign(c.d)*edge;c.vd*=-.16;c.v*=.993}
-        if(!formation&&c.s>=u.cfg.laps*4309)c.finished=u.raceTime;
+        if(!formation)crossing(u,c);
     }
     // Broad phase for pairs away from the player. Slower steering corrections
     // above leave a velocity impulse intact across planning ticks.
@@ -833,8 +839,7 @@ var rivalTiers=[
  {pace:.962,line:.81,delay:.8,turn:2.6,move:33,brake:1,drive:1,error:.105},
  {pace:1.018,line:.95,delay:.57,turn:3.05,move:42,brake:1.04,drive:1,error:.035}
 ];
-var drivers=['Antonelli','Russell','Leclerc','Norris','Piastri','Hamilton','Hadjar','Alonso','Gasly','Albon','Sainz','Hulkenberg','Lawson','Stroll','Bortoleto','Colapinto','Perez','Bearman','Bottas','Lindblad','the Haas','Verstappen'];
-var constructors=['Mercedes','Ferrari','McLaren','Red Bull','Aston Martin','Alpine','Williams','Audi','Cadillac','Racing Bulls','Haas'];
+var drivers=roster.map(d=>d.short),constructors=teams;
 function onAirName(u,id){return id===21?constructors[u.cfg.team]:drivers[raceSeat(u,id)];}
 function trackCall(s){
  var x=a(s);
@@ -1038,6 +1043,24 @@ function pump(n,gas,brake,steer,boost,cmd) {
     data.set(u.water,1172);
     return data;
 }
-return {race:()=>race,reset:reset,pump:pump,track:track,radio:function(){return commentary(race)},banner:function(){return race.phase==='dnf'?race.reason:race.banner}};
+// Continue the same AI tyre, pit, contact and climate simulation on a separate
+// copy. The player's clock, laps, penalties and finish record stay immutable.
+function spectatorSnapshot(race){
+ const u=Object.assign(Object.create(U.prototype),structuredClone(race))
+ u.p=u.cars.find(c=>c.id===21)
+ u.p.finished=u.p.finished||Infinity
+ u.pit=false;u.phase='race';u.yellow=0
+ return u
+}
+function spectate(u,count){
+ for(let k=0;k<count;k++){
+  u.tick++;u.elapsed+=t;u.timer+=t;u.raceTime+=t
+  if(u.tick%50===0)u.atmosphere()
+  if(u.tick%10===0)u.traffic(false)
+  advanceTraffic(u,false)
+  if(u.tick%250===0)u.speedPlan()
+ }
+}
+return {preview:options=>new U(options),spectatorSnapshot,spectate,race:()=>race,reset:reset,pump:pump,track:track,radio:function(){return commentary(race)},banner:function(){return race.phase==='dnf'?race.reason:race.banner}};
 })()
 ;
