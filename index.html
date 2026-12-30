@@ -2,17 +2,24 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Vértice 4309 · São Paulo Grand Prix</title><meta name="description" content="Race a 22-car field at Interlagos. Choose a team, tune your steering and drive the São Paulo Grand Prix in your browser."><meta name="theme-color" content="#080b12">
 <link rel="preload" as="image" href="garage-3-uhd.jpg"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23fa2846' d='M19 10H58L45 29H6zm-2 25H48L34 54H4z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?reel=44">
-<script defer src="simulation.js"></script><script defer src="models.js?track=511"></script><script defer src="decoder.js"></script><script defer src="garage-models.js"></script><script defer src="atmosphere.js?grove=51"></script><script defer src="render.js?grove=51"></script><script defer src="sound.js"></script><script defer src="race.js?grove=51"></script><meta property="og:title" content="Vértice 4309"><meta property="og:description" content="Choose your team and race a 22-car field through 15 corners at Interlagos in a 3D browser Grand Prix."><meta property="og:image" content="./vertice-4309_og.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="./vertice-4309_og_wide.png"><script defer src="offline.js?grove=51"></script><style>
+<script defer src="simulation.js"></script><script defer src="models.js?track=511"></script><script defer src="decoder.js"></script><script defer src="garage-models.js"></script><script defer src="atmosphere.js?apex=62"></script><script defer src="render.js?apex=62"></script><script defer src="sound.js"></script><script defer src="race.js?apex=62"></script><meta property="og:title" content="Vértice 4309"><meta property="og:description" content="Choose your team and race a 22-car field through 15 corners at Interlagos in a 3D browser Grand Prix."><meta property="og:image" content="./vertice-4309_og.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="./vertice-4309_og_wide.png"><script defer src="offline.js?apex=62"></script><style>
 #trackShot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #studio{background:#111b29dc;color:white;border:1px solid #8396ae80;font:700 .78rem/1.1 "Segoe UI",Arial,sans-serif;letter-spacing:.055em;text-transform:uppercase;cursor:pointer;padding:.66em .94em;border-radius:4px;white-space:nowrap}
 #studio:hover,#studio:focus-visible{background:#334159;border-color:#bdd0e4}
 @media(max-width:860px),(max-aspect-ratio:11/10){#studio{font-size:.68rem;padding:.52em .73em}}
 @media(max-width:530px){.showcase-tools #inspect,#studio,#watch{font-size:clamp(8px,2.23vw,11px);padding:.54em .56em;min-height:30px}.showcase-tools{gap:4px}}
+#cinema{width:min(96vw,156.44dvh)}
+#raceFilm{aspect-ratio:16/9}
+#opening{background:#080d13 center center / cover no-repeat}
+#openingMovie{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:57% 50%;pointer-events:none}
+.op-veil{background:linear-gradient(90deg,#030710da,rgba(6,12,21,.44) 29%,transparent 58%),linear-gradient(#040710b3,transparent 28%,transparent 67%,#040810bf 97%)}
+@media(max-aspect-ratio:1/1){#openingMovie{object-position:60% center}.op-veil{background:linear-gradient(#03060cee,rgba(3,6,12,.67) 27%,transparent 53%,transparent 73%,#03060cef)}}
 </style>
 </head>
 <body class="opening">
 <canvas id="world" hidden></canvas><canvas id="hud" hidden></canvas>
 <div id="opening" aria-label="Vértice 4309 opening sequence">
+  <video id="openingMovie" muted playsinline loop preload="auto" aria-hidden="true" disablepictureinpicture></video>
   <div class="op-veil"></div>
   <div class="op-top"><span class="op-badge"><i></i><i></i><i></i></span><span>SÃO PAULO <b>/</b> INTERLAGOS</span></div>
   <div class="op-title">

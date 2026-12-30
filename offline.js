@@ -23,7 +23,7 @@ document.getElementById('saveGame').onclick=async function(){
    Promise.all(['simulation','models','render','sound','race'].map(f=>textFile(f+'.js'))),
    Promise.all(Array.from({length:11},(_,j)=>dataFile('garage-'+j+'-uhd.jpg'))),
    dataFile('atlas.png'),dataFile('circuit.bin'),
-   Promise.all(['power-unit-uhd.jpg','trailer.mp4','overcast.webp','clouds.webp','surface.webp','landscape.png','draco_decoder.wasm','wheel.glb'].map(async n=>[n,await dataFile(n)])),
+   Promise.all([...surfaceScans,'opening.mp4','opening.jpg','power-unit-uhd.jpg','trailer.mp4','overcast.webp','clouds.webp','surface.webp','landscape.png','draco_decoder.wasm','wheel.glb'].map(async n=>[n,await dataFile(n)])),
    Promise.all(['decoder','garage-models','atmosphere'].map(n=>textFile(n+'.js'))),textFile('Draco-LICENSE.txt')
   ])
   const clean=html.replace(/<link\b[^>]*href=["']https?:\/\/fonts\.googleapis\.com\/[^"']*["'][^>]*>/gi,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')

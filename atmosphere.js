@@ -60,6 +60,13 @@ uniform sampler2D colorMap,glare;
 uniform highp sampler2D linearDepth;
 uniform vec4 state,lens;
 uniform mat4 reprojection;
+uniform sampler2D history;
+uniform vec2 temporal;
+vec3 display(vec3 src){
+ if(temporal.y<.5)return src;
+ vec3 c=max(vec3(0),src*src-.003);
+ return pow(clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.),vec3(.45455));
+}
 uniform vec2 exposureMotion;
 uniform vec2 flow;
 uniform vec4 solarDisc;
@@ -193,11 +200,14 @@ void main(){
  vec3 linearC=texture(colorMap,uv+pixel*vec2(-1.,1.)).rgb;
  vec3 linearD=texture(colorMap,uv+pixel*vec2(1.,-1.)).rgb;
  vec3 avg=(linearA+linearB+linearC+linearD)*.25;
+ rgb=display(rgb);
+ src.rgb=display(src.rgb);
+ avg=display(avg);
  float contrast=length(avg-src.rgb);
  rgb+=(avg-src.rgb)*smoothstep(.11,.55,contrast)*mix(.33,.155,openingPass);
- if(openingPass>.5){
+ if(openingPass>.5||temporal.x>.0){
    vec3 detail=clamp(src.rgb-avg,vec3(-.089),vec3(.089));
-   rgb+=detail*.32*(1.-smoothstep(.28,.72,contrast));
+   rgb+=detail*.27*(1.-smoothstep(.28,.72,contrast));
  }
  rgb+=drop.z*(.30+.35*rgb);
  // Film response with separate toe and highlight rolloff after the optical pass.
@@ -207,12 +217,27 @@ void main(){
  rgb+=vec3(.011,.003,-.008)*l*l;
  rgb+=(rnd(st/pixel)-.5)*.006;
  rgb*=1.-(.23+.32*lens.y)*rr;
- frag=vec4(rgb,1.);
+ // Reproject by camera motion. Clamp history to the 5-tap footprint to
+ // reject disocclusions, moving cars, fresh spray and LED flashes.
+ if(temporal.x>.0){
+   vec4 old=reprojection*vec4((2.*uv-1.)*sceneZ,sceneZ,1.);
+   vec2 prev=old.xy/max(.02,old.w)*.5+.5;
+   if(old.w>.05&&all(lessThan(abs(prev-.5),vec2(.4999)))){
+    vec4 past=texture(history,prev);
+    vec3 historyColor=past.rgb;
+    vec3 box=min(vec3(.24),.015+.46*abs(src.rgb-avg)+.22*abs(linearA-linearB)+.22*abs(linearC-linearD));
+    vec3 delta=historyColor-rgb;
+    float trust=(1.-smoothstep(.055,.42,length(delta)))*(1.-.8*smoothstep(.021,.138,length(prev-uv)));
+    trust*=1.-smoothstep(.19,.66,abs(log2(1.+old.w)-past.a*12.));
+    rgb+=clamp(delta,-box,box)*trust*temporal.x*(1.-clamp(drop.z,0.,1.));
+   }
+ }
+ frag=vec4(rgb,log2(1.+sceneZ)/12.);
 }`
 const bloomFS=`#version 300 es
 precision highp float;
 uniform sampler2D colorMap;in vec2 st;out vec4 frag;
-vec3 emission(vec2 at){vec4 c=texture(colorMap,at);return c.rgb*c.a;}
+vec3 emission(vec2 at){vec4 c=texture(colorMap,at);return min(c.rgb,vec3(1.5))*c.a;}
 void main(){
  vec2 p=1./vec2(textureSize(colorMap,0));
  frag=vec4((emission(st-p)+emission(st+p)+emission(st+vec2(p.x,-p.y))+emission(st+vec2(-p.x,p.y)))*.25,1.);
@@ -231,12 +256,12 @@ void main(){
    p.z=-1.83-age*min(5.4,plume.z*.125);
  };
  gl_Position=vp*car*vec4(p,1.);
- gl_PointSize=clamp(plume.w*(.064+age*.61)/max(1.,gl_Position.w),1.,64.);
- density=plume.y*(1.-age)*(.55+.29*exp(-age*9.));
+ gl_PointSize=clamp(plume.w*(.081+age*.75)/max(1.,gl_Position.w),1.,64.);
+ density=plume.y*(1.-age)*(.58+.31*exp(-age*9.));
 }`
 const mistFS=`#version 300 es
 precision highp float;in float density;out vec4 frag;uniform float night;
-void main(){vec2 d=gl_PointCoord-.5;float k=max(0.,1.-4.*dot(d,d));frag=vec4(vec3(.61,.65,.69)*(1.-.52*night),density*k*k*.74);}`
+void main(){vec2 d=gl_PointCoord-.5;float k=max(0.,1.-4.*dot(d,d));frag=vec4(vec3(.58,.629,.681)*(1.-.51*night),density*k*k*.86);}`
 const rainVS=`#version 300 es
 precision highp float;
 precision highp int;
@@ -316,17 +341,33 @@ class FinishPass{
   this.g=g;this.lens=makeProgram(g,quadVS,lensFS);this.bloom=makeProgram(g,quadVS,bloomFS)
   this.spray=makeProgram(g,mistVS,mistFS)
   this.rain=makeProgram(g,rainVS,rainFS)
+  this.history=g.createTexture()
+  this.resolve=g.createTexture()
+  this.temporalFB=g.createFramebuffer()
+  this.canHDR=!!g.getExtension('EXT_color_buffer_float')
   this.depth=g.createTexture();this.targets=[5,10].map(unit=>({tex:g.createTexture(),fb:g.createFramebuffer(),unit}))
   this.active=true
  }
- resize(w,h){
-  if(this.w===w&&this.h===h)return
+ resize(w,h,tier){
+  if(this.w===w&&this.h===h&&tier===this.quality&&this.outW===this.g.drawingBufferWidth&&this.outH===this.g.drawingBufferHeight)return
+  this.outW=this.g.drawingBufferWidth;this.outH=this.g.drawingBufferHeight
+  this.quality=tier
+  this.hdr=tier!==2&&this.canHDR
+  this.oldVP=null
   this.w=w;this.h=h;this.active=true;const g=this.g
+  g.activeTexture(g.TEXTURE1)
+  for(const tex of [this.history,this.resolve]){
+    g.bindTexture(g.TEXTURE_2D,tex)
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,this.outW,this.outH,0,g.RGBA,g.UNSIGNED_BYTE,null)
+    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+    for(let k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE)
+  }
   for(let a of this.targets){
    const down=a.unit===5?1:4
    a.w=Math.max(1,Math.ceil(w/down));a.h=Math.max(1,Math.ceil(h/down))
    g.activeTexture(g.TEXTURE0+a.unit);g.bindTexture(g.TEXTURE_2D,a.tex)
-   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,a.w,a.h,0,g.RGBA,g.UNSIGNED_BYTE,null)
+   if(this.hdr&&down===1)g.texImage2D(g.TEXTURE_2D,0,g.RGBA16F,a.w,a.h,0,g.RGBA,g.HALF_FLOAT,null)
+   else g.texImage2D(g.TEXTURE_2D,0,g.RGBA,a.w,a.h,0,g.RGBA,g.UNSIGNED_BYTE,null)
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
    for(let k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE)
    g.bindFramebuffer(g.FRAMEBUFFER,a.fb);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,a.tex,0)
@@ -338,7 +379,10 @@ class FinishPass{
     g.texImage2D(g.TEXTURE_2D,0,g.DEPTH_COMPONENT24,w,h,0,g.DEPTH_COMPONENT,g.UNSIGNED_INT,null)
     g.framebufferTexture2D(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.TEXTURE_2D,this.depth,0)
    }
-   if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)this.active=false
+   if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE){
+    if(this.hdr){this.w=0;this.canHDR=false;return this.resize(w,h,tier)}
+    this.active=false
+   }
   }
   g.activeTexture(g.TEXTURE1);g.bindFramebuffer(g.FRAMEBUFFER,null)
  }
@@ -350,7 +394,7 @@ class FinishPass{
  precipitation(vp,eye,wx,clock,quality,w,h,travel){
   if(wx.rain<=.009)return
   const g=this.g,p=this.rain
-  const density=[1,.68,.39][quality],amount=Math.sqrt(clamp(wx.rain))
+  const density=[1,.58,.36][quality],amount=Math.sqrt(clamp(wx.rain))
   g.useProgram(p);g.enable(g.DEPTH_TEST);g.depthMask(false)
   g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE)
   g.uniformMatrix4fv(g.getUniformLocation(p,'vp'),false,vp)
@@ -370,7 +414,7 @@ class FinishPass{
    g.uniformMatrix4fv(g.getUniformLocation(s,'vp'),false,view.vp);g.uniform1f(g.getUniformLocation(s,'night'),wx.night)
    for(let a of cars){
     if(a.v<3||a===r.p&&mode<3||Math.abs(local(a.s-r.p.s))>105)continue
-    const strength=clamp(a.v/36)*r.water[r.cell(a.s,a.d)]*(a===r.p?.71:1)
+    const strength=clamp(a.v/36)*r.water[r.cell(a.s,a.d)]*(a===r.p?.81:1.08)
     g.uniformMatrix4fv(g.getUniformLocation(s,'car'),false,a.mat)
     g.uniform4f(g.getUniformLocation(s,'plume'),r.elapsed+a.id*12.9,strength,a.v,this.h)
     g.drawArrays(g.POINTS,0,Math.ceil([388,254,145][cfg.quality]*Math.sqrt(strength)))
@@ -389,20 +433,27 @@ class FinishPass{
   g.activeTexture(g.TEXTURE5);g.bindTexture(g.TEXTURE_2D,this.targets[0].tex);g.activeTexture(g.TEXTURE1)
   let glow=this.targets[1];g.bindFramebuffer(g.FRAMEBUFFER,glow.fb);g.viewport(0,0,glow.w,glow.h)
   g.useProgram(this.bloom);g.uniform1i(g.getUniformLocation(this.bloom,'colorMap'),5);g.drawArrays(g.TRIANGLES,0,3)
-  g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.w,this.h)
+  g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.outW,this.outH)
+  if(cfg.quality!==2){
+   g.bindFramebuffer(g.FRAMEBUFFER,this.temporalFB)
+   g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,this.resolve,0)
+  }
   let f=this.lens;g.useProgram(f)
   g.uniform1i(g.getUniformLocation(f,'colorMap'),5);g.uniform1i(g.getUniformLocation(f,'glare'),10)
   g.uniform1i(g.getUniformLocation(f,'linearDepth'),15)
   g.uniform1f(g.getUniformLocation(f,'openingPass'),mode===5?1:0)
-  if(this.race!==r){this.race=r;this.waterTime=0;this.lastWetTime=r.elapsed}
+  if(this.race!==r){this.oldVP=null;this.race=r;this.waterTime=0;this.lastWetTime=r.elapsed}
   const dt=r.elapsed-this.lastWetTime
   // The pit camera (4) and opening film (5) always use a sharp frame.
   const raceMotion=mode<4&&!r.pit
-  const continuous=raceMotion&&this.oldVP&&this.oldMode===mode&&dt>0&&dt<.13&&
+  const continuous=this.oldVP&&this.oldMode===mode&&dt>0&&dt<.21&&
    Math.hypot(...sub(eye,this.oldEye))<Math.max(2,dt*125)&&dot(this.oldForward,[view.vp[3],view.vp[7],view.vp[11]])>.94
+  g.bindTexture(g.TEXTURE_2D,this.history)
+  g.uniform1i(g.getUniformLocation(f,'history'),1)
+  g.uniform2f(g.getUniformLocation(f,'temporal'),continuous&&cfg.quality!==2?.71:0,+this.hdr)
   const reproj=continuous?previousProjection(view.vp,eye,this.oldVP):move()
   g.uniformMatrix4fv(g.getUniformLocation(f,'reprojection'),false,reproj)
-  g.uniform2f(g.getUniformLocation(f,'exposureMotion'),continuous?Math.min(.7,.0065/dt):0,mode===3?10.6:3.4)
+  g.uniform2f(g.getUniformLocation(f,'exposureMotion'),continuous&&raceMotion?Math.min(.7,.0065/dt):0,mode===3?10.6:3.4)
   this.oldVP=view.vp.slice();this.oldEye=eye.slice();this.oldMode=mode
   this.oldForward=[view.vp[3],view.vp[7],view.vp[11]]
   const speed=clamp(r.p.v/70,0,1.4)
@@ -417,7 +468,15 @@ class FinishPass{
   g.uniform4f(g.getUniformLocation(f,'solarDisc'),sx,sy,light*edge,light*clamp(facing)**2)
   g.uniform4f(g.getUniformLocation(f,'state'),r.elapsed,mode===0?wx.rain:0,raceMotion?Math.abs(r.p.v):0,cfg.quality===0?2:cfg.quality===1&&(view.autoScale||1)>.79?1:0)
   g.uniform4f(g.getUniformLocation(f,'lens'),wx.night,wx.sun,(1-clamp(wx.wet*6))*(1-clamp(wx.cloud*1.9))*wx.heat,wx.cloud)
-  g.drawArrays(g.TRIANGLES,0,3);g.enable(g.DEPTH_TEST);g.useProgram(view.program)
+  g.drawArrays(g.TRIANGLES,0,3)
+  if(cfg.quality!==2){
+   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,null)
+   g.blitFramebuffer(0,0,this.outW,this.outH,0,0,this.outW,this.outH,g.COLOR_BUFFER_BIT,g.NEAREST)
+   g.bindFramebuffer(g.READ_FRAMEBUFFER,null)
+   const old=this.history;this.history=this.resolve;this.resolve=old
+  }
+  g.bindTexture(g.TEXTURE_2D,view.rear)
+  g.enable(g.DEPTH_TEST);g.useProgram(view.program)
  }
 }
 // Pit service timing from the 500 Hz simulation. The crew works at a fixed world-space box.

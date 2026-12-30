@@ -1,6 +1,6 @@
 'use strict'
 const $=id=>document.getElementById(id),world=$('world'),hud=$('hud'),ctx=hud.getContext('2d'),panel=$('panel'),sound=new Motors()
-const cfg={weather:0,time:0,difficulty:1,laps:16,assist:0,tyre:3,formation:1,team:3,response:1,dead:8,quality:0,driver:'Driver'}
+const cfg={weather:0,time:3,difficulty:1,laps:16,assist:0,tyre:4,formation:1,team:3,response:1,dead:8,quality:1,driver:'Driver'}
 let game=null,phase='intro',mode=0,keys={},held={},loaded=false,muted=false,overlay=true,metric=true,telemetry=false,previous=0,carry=0,fps=60,padBefore=[],visual=null,requestStart=false
 let compact=matchMedia('(pointer:coarse)').matches,radio='',speech=true
 // Keep the caption verbatim, but read timing and positions as a commentator would.
@@ -406,7 +406,7 @@ function hudPass(r){
   text('GRID DRAW    P'+r.cfg.grid+'   /   '+(r.phase==='rollingLights'?'FORMATION START':'WAIT FOR LIGHTS OUT'),center,top+71,16,white,'center',false,316)
  }
  if(r.bannerTime>0&&!r.pit&&!r.pitRequested&&!small){box(w*.5-198,25,396,42);text(r.banner,w*.5,46,18,white,'center',false,376)}
- if(telemetry){box(w-405,181,383,126);text('WEBGL 2      '+Math.round(fps)+' FPS     '+world.width+' × '+world.height,w-385,201,16,blue)
+ if(telemetry){box(w-405,181,383,126);text((visual.volume.enabled?'WEBGPU + GL   ':'WEBGL 2      ')+Math.round(fps)+' FPS     '+world.width+' × '+world.height,w-385,201,16,blue)
   text('Water '+Math.round(r.wet*100)+'%    Track '+Math.round(r.road)+'°    '+r.gy.toFixed(2)+' G',w-385,232)
   text('Fuel '+r.fuel.toFixed(1)+' kg    ERS '+r.ers.toFixed(2)+' MJ',w-385,259)
   text('Tyres   '+r.tires.map(t=>Math.round(t.temp)+'°').join('    '),w-385,285)}
@@ -422,14 +422,14 @@ let lost=false
 world.addEventListener('webglcontextlost',event=>{
  event.preventDefault();lost=true;loaded=false
  if(phase==='play')pause()
- if(phase==='intro'){sound.mute();pendingFrame=null}
+ if(phase==='intro'){sound.mute();openingMovie.pause()}
  $('recovering').hidden=false
 })
 world.addEventListener('webglcontextrestored',async()=>{
  try{
   const next=new Circuit(world);await next.prepare();visual=next
   if(game){visual.render(game,cfg,mode);hudPass(game)}
-  lost=false;loaded=true;if(phase==='setup')previewTrack();previous=performance.now();$('recovering').hidden=true
+  lost=false;loaded=true;if(phase==='intro')playOpening();if(phase==='setup')previewTrack();previous=performance.now();$('recovering').hidden=true
   if(requestStart&&!game){requestStart=false;begin()}
  }catch(error){
   console.error(error);$('recovering').hidden=true;if(phase==='intro'){openingError(error);return}garage()
@@ -441,7 +441,7 @@ world.addEventListener('webglcontextrestored',async()=>{
 const cinema=$('cinema'),reel=$('raceFilm')
 $('watch').onclick=()=>{
  cinema.showModal()
- if(!reel.hasAttribute('src'))reel.src=raceAsset('trailer.mp4')
+ if(!reel.hasAttribute('src'))reel.src=raceAsset('trailer.mp4')+(typeof offlineParts==='undefined'?'?apex=62':'')
  reel.currentTime=0;reel.muted=muted
  reel.play().catch(()=>{})
 }
@@ -465,84 +465,41 @@ function unlockIntro(event){
 }
 for(const name of ['pointerdown','touchend','keydown','click'])window.addEventListener(name,unlockIntro,{capture:true,passive:true})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)engines()})
-function introCamera(r,n,t){
- const p=r.p,u=t*.25,v=u*u*(3-2*u)
- const at=(s,x,y)=>point(road(s,x,y))
- let eye,aim,fov,bank=0
- if(n===0){
-  
-   eye=at(p.s-7.2+.98*v,p.d+2.56-.84*v,1.29-.24*v)
-   aim=at(p.s+4,p.d-.64,.98);fov=.79-.09*v;bank=.012*(1-2*v)
- }else if(n===1){
-  eye=at(p.s-7.4+2.2*v,p.d-2.95+3.18*v,2.22-1.46*v)
-  aim=at(p.s+1.12,p.d+.02,.89);fov=.71+.14*v;bank=-.033
- }else if(n===2){
-  // Fixed trackside microphone, panning lens. The cars flash past the camera.
-  const x=-40,lead=p.s-52
-  eye=at(x,5.8,1.13);aim=at(x+clamp(lead-x,-48,64),0,.72)
-  fov=.35+.66/(1+Math.abs(lead-x)*.046);bank=.016
- }else{
-  eye=at(p.s+7.4+8.7*v,p.d+4.4-5.4*v,1.2+4.2*v)
-  aim=at(p.s-.6,p.d-1.5,.64);fov=.66-.097*v;bank=.047*(1-2*v)
- }
- return {eye,aim,fov,bank}
+// A separate, gapless edit of the new circuit capture. The start action
+// only depends on game readiness. Video playback can fail independently.
+const openingMovie=$('openingMovie')
+const introShots=[[2,48],[4,59],[5,52],[7,60],[9.5,47],[11,71],[13,43],[15,54],[17,53],[19.5,43],[20.5,58]]
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function playOpening(){
+ if(phase!=='intro'||changing||document.hidden||reduced.matches){openingMovie.pause();return}
+ openingMovie.play().catch(()=>{})
 }
-// Limit queued work while the title is waiting for input. Audio, fades and input stay responsive.
-let pendingFrame=null,lastDraw=0,frameSamples=0
-function releaseFrame(){
- if(pendingFrame&&!visual.g.isContextLost())visual.g.deleteSync(pendingFrame)
- pendingFrame=null
-}
-function drawOpening(r,options,now){
- const g=visual.g
- if(pendingFrame){
-  let state=g.clientWaitSync(pendingFrame,0,0)
-  if(state===g.TIMEOUT_EXPIRED)return
-  releaseFrame()
-  frameSamples++
- }
- if(frameSamples>0&&now-lastDraw<15)return
- lastDraw=now
- options.quality=cfg.quality
- options.filmScale=[1.38,1,.87][cfg.quality]
- visual.render(r,options,5)
- pendingFrame=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush()
-}
+openingMovie.muted=true
+openingMovie.poster=raceAsset('opening.jpg')
+opening.style.backgroundImage='url("'+openingMovie.poster+'")'
+openingMovie.src=raceAsset('opening.mp4')
+reduced.addEventListener?.('change',playOpening)
+openingMovie.addEventListener('error',()=>openingMovie.hidden=true)
+document.addEventListener('visibilitychange',playOpening)
 function openingFrame(now){
  if(!loaded||lost||document.hidden||changing)return
  if(!introRace){
-  sim.reset(1,1,5,5,0,1,0,1,1,2)
+  sim.reset(cfg.weather,cfg.time,5,5,0,cfg.tyre,0,1,cfg.team,2)
   introRace=sim.race();introRace.command('go');introRace.phase='race'
   startedAt=now;opening.classList.add('running')
   $('op-status').textContent='Presents'
-  world.hidden=false;engines()
+  world.hidden=true;playOpening();engines()
  }
- const elapsed=Math.max(0,(now-startedAt)/1000),t=elapsed%4,n=Math.floor(elapsed/4)%4
- const r=introRace,coastal=n===1,team=[1,2,3,0][n],tire=coastal?4:n===3?3:1
- const base=n===2?-140+78*t:n===3?3087+54*t+1.9*t*t:n===1?1600+62*t+2*t*t:2814+52*t+1.6*t*t
- const speed=n===2?78:n===3?54+3.8*t:n===1?62+4*t:52+3.2*t
- r.elapsed=elapsed;r.tick=Math.floor(elapsed*500);r.z=r.roll=r.pitch=r.kick=r.impact=r.raining=0
- 
- if(r.cut!==n){r.cut=n;visual.weather.race=null;visual.lastRace=null}
- r.raining=[0,.96,0,.22][n];r.wet=[.53,.98,0,.39][n];r.water.fill(r.wet);r.steer=-Math.atan(3.4*sample(base+3).k)
- r.gas=.94;r.crowd=n===2?.62:.31;r.turbo=.91;r.gear=speed<72?5:speed<79?6:7
- r.rpm=speed*3.6/[0,123,159,195,231,263,290,318,355][r.gear]*13350
- r.lights=0;r.event=0;r.sparks=coastal&&t>1.32&&t<1.61?.6:0
- for(let a of r.cars){
-  const rank=a===r.p?0:a.id+1,k=rank>>1,flank=rank%2?-1:1
-  const gap=(n<2?1:-1)*k*(n===2?11:13.5)
-  const dv=rank%2?(n===1?-3.85:n===2?.32:2.58):0
-  a.s=base+gap+dv*(t-2.12);a.v=speed+dv
-  a.d=flank*1.85+.24*Math.sin(.94*t+rank*1.36);a.vd=.23*Math.cos(.94*t+rank*1.36)
-  a.theta=.004*Math.cos(.94*t+rank*1.36);a.tyre=tire;a.finished=n!==2&&rank>13
- }
- const options={quality:1,weather:[3,0,1,5][n],time:[2,3,1,0][n],line:false,team}
- r.lens=introCamera(r,n,t)
- drawOpening(r,options,now)
- if(!muted&&sound.ctx?.state==='running')sound.update(r,team,5)
- $('op-velocity').textContent=Math.round(speed*3.6)
- for(let i=0;i<4;i++)flags[i].classList.toggle('on',i===n)
- if(elapsed>=2.22&&!opening.classList.contains('ready')){
+ const elapsed=Math.max(0,(now-startedAt)/1000)
+ const sec=openingMovie.currentTime||0,shot=introShots.findIndex(([end])=>sec<end)
+ const r=introRace,speed=introShots[Math.max(0,shot)][1]
+ r.elapsed=elapsed;r.p.v=speed;r.gas=.95;r.crowd=.25;r.turbo=.85;r.gear=speed<48?4:speed<57?5:speed<68?6:7
+ r.rpm=speed*3.6/[0,123,159,195,231,263,290,318,355][r.gear]*13450
+ if(!muted&&sound.ctx?.state==='running')sound.update(r,cfg.team,5)
+ const vel=String(Math.round(speed*3.6))
+ if($('op-velocity').textContent!==vel)$('op-velocity').textContent=vel
+ for(let i=0;i<4;i++)flags[i].classList.toggle('on',i===Math.floor(sec*4/20.5))
+ if(elapsed>=.85&&!opening.classList.contains('ready')){
   promptStart.disabled=false;opening.classList.add('ready')
  }
  const pressed=navigator.getGamepads?.()[0]?.buttons.some(a=>a.pressed)||false
@@ -557,7 +514,7 @@ function enterGarage(){
  for(const name of ['pointerdown','touchend','keydown','click'])window.removeEventListener(name,unlockIntro,true)
  setTimeout(()=>{
   opening.hidden=true;world.hidden=true;document.body.classList.remove('opening')
-  introRace=null;releaseFrame();sound.mute();garage()
+  introRace=null;openingMovie.pause();sound.mute();garage()
   document.activeElement?.blur()
  },360)
 }
@@ -604,7 +561,7 @@ function frame(now){
 async function load(){
  try{
   visual=new Circuit(world);await visual.prepare()
-  loaded=true;$('ready').textContent='ENTER';$('status').textContent='WebGL 2   /   22 cars   /   500 Hz physics'
+  loaded=true;$('ready').textContent='ENTER';$('status').textContent=(visual.volume.enabled?'WebGPU sky + WebGL 2':'WebGL 2')+'   /   22 cars   /   500 Hz physics'
   if(requestStart){requestStart=false;begin()}
  }catch(e){
   openingError(e);$('ready').textContent='Retry';$('status').textContent=e.message.slice(0,160)
