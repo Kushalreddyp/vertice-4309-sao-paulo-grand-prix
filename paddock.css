@@ -1,4 +1,7 @@
-/* Vértice paddock */
+/* Retain native scrolling, focus and keyboard navigation without visible rails. */
+html,body,body *{scrollbar-width:none!important;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar,body *::-webkit-scrollbar{display:none;width:0;height:0}
+/* Aella paddock */
 #garage,#order,#filmUI{font-family:"Titillium Web","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;--fire:#ff2947;--line:#ffffff25;--soft:#b7bfce;--ink:var(--team);letter-spacing:0}
 #garage{display:block;position:fixed;inset:0;z-index:4;overflow:auto;background:radial-gradient(ellipse at 84% 26%,#212b39,transparent 55%),linear-gradient(125deg,#0b0f17,#050709);scrollbar-color:#565e6a #0a0c10}
 #garage:before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(116deg,transparent 0 4px,#c0ccea05 5px 6px);pointer-events:none;z-index:-2}
@@ -38,7 +41,7 @@
 #homeTiles button:hover,#teamList button:hover{transform:translateY(-3px);border-color:#ffffff72}
 #homeTiles b{margin-left:auto;font-size:1.1em}#homeTiles small{font-size:clamp(12px,1vw,16px);font-weight:400;color:#c6cddc;margin-top:5px}#homeTiles button:last-child :is(svg,small){color:white}
 .footrail{justify-content:space-between;color:#939ead;letter-spacing:.14em;font-size:11px;font-weight:700;margin-top:19px}
-#garage #watch,#garage #inspect,.vizbar button,.prefs button,#order button{position:static;inset:auto;color:white;background:#171d28;border:1px solid var(--line);font-size:14px;text-transform:none;letter-spacing:0;padding:.55em 1em;margin:0}
+#garage #inspect,.vizbar button,.prefs button,#order button{position:static;inset:auto;color:white;background:#171d28;border:1px solid var(--line);font-size:14px;text-transform:none;letter-spacing:0;padding:.55em 1em;margin:0}
 #teamList{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}
 #teamList button{display:flex;align-items:center;text-align:left;gap:16px;min-height:104px;padding:16px 5%;border:1px solid var(--line);border-left:4px solid var(--ink);background:linear-gradient(110deg,color-mix(in srgb,var(--ink) 12%,#10141c),#0d121be8)}
 #teamList button[aria-pressed=true]{border-color:var(--ink)}#teamList svg{width:clamp(44px,4.15vw,80px);flex-shrink:0}#teamList strong{font-size:clamp(17px,1.35vw,25px);line-height:1.14}#teamList small{margin-top:6px;font-weight:400}#teamList b{margin-left:auto;color:var(--ink);font-size:29px}
@@ -231,3 +234,25 @@ kbd{font:600 14px/1.3 'Titillium Web',sans-serif;min-width:26px;border:1px solid
 @media(max-width:540px){#driverGrid .factories{grid-template-columns:repeat(6,1fr)}#driverGrid .factories button{display:flex;justify-content:center;padding:5px 0}.factories svg{width:25px;height:20px}.factories small{display:none}.portraitStage{height:39vw}.portraitStage i{top:5px;left:3%;font-size:8vw;position:absolute;z-index:1;text-shadow:0 1px 5px #060910}.portraitStage img{width:100%;max-width:none;mask-image:none}.seatInfo strong{font-size:clamp(15px,4.7vw,22px)}#driverGrid footer button,#driverGrid .pair b{font-size:12px}.pilotEdit{padding-right:10px}.pilotEdit b{font-size:12px}.pilotPhoto{width:72px}}
 @media(max-height:525px){.portraitStage{height:30vh}#driverGrid .micro,.factories small{display:none}#driverGrid .factories{margin-top:7px}.factories svg{height:20px}#driverGrid .pilotSquad{margin:7px 0}}
 @media(prefers-reduced-motion:no-preference){#driverGrid[open]{animation:orderIn .2s ease-out}#driverGrid .pair button{animation:fadeGrid .25s ease-out}}
+#order footer small{margin-right:auto;color:var(--soft)}
+#order .earned,#order .constructors strong{font-variant-numeric:tabular-nums;font-weight:800}
+#order .constructors{width:min(745px,96vw)}
+#order .constructors td{padding:clamp(4px,.72vh,9px) 12px}
+#order .constructors .badge{display:grid;place-items:center;width:46px;flex-shrink:0}
+#order .constructors svg{width:40px;height:33px;filter:drop-shadow(0 2px 3px #0008)}
+#order .constructors small{display:block;margin-top:2px}
+#order .constructors td:first-child{width:48px;font-variant-numeric:tabular-nums;font-weight:700}
+#order .constructors tbody tr:nth-child(1) td:first-child{color:#ffce69}
+#order .constructors tbody tr:nth-child(2) td:first-child{color:#c2dbef}
+#order .constructors tbody tr:nth-child(3) td:first-child{color:#e6996a}
+#order .constructors td:last-child{font-size:1.14em}
+@media(max-width:650px){
+ #order .earned{display:none}
+ #order .constructors td{padding:6px 4px}
+ #order .constructors .badge{width:32px}
+ #order .constructors svg{width:27px;height:24px}
+ #order .constructors td:first-child{width:26px}
+ #order .constructors td b{font-size:13px}
+ #order .constructors p{font-size:11px}
+ #order footer small{font-size:11px}
+}

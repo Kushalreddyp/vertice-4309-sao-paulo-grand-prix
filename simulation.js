@@ -1,3 +1,9 @@
+// Metres along and across the main straight. Shared by the mesh, HUD and both driving models.
+const pitLayout=Object.freeze({exit:300,lane:11.84,stall:16.2,wider:2.1})
+function apronWidth(s){
+ const u=Math.max(0,Math.min(1,(s+296)/52,(71-s)/71))
+ return pitLayout.wider*u*u*(3-2*u)
+}
 const sim=// Interlagos26 physics and race logic, adapted from the supplied local browser edition.
 (function(){let e=4309,t=.002,n=9.80665,r=(e,t=0,n=1)=>Math.max(t,Math.min(n,e)),i=(e,t,n)=>e+(t-e)*n,a=t=>(t%e+e)%e,o=t=>a(t+e*.5)-e*.5,s=e=>Math.atan2(Math.sin(e),Math.cos(e)),c=[[501,1047],[540,1192],[570,1301],[583,1340],[599,1363],[617,1372],[634,1367],[660,1340],[677,1325],[696,1323],[726,1338],[760,1353],[798,1356],[836,1349],[873,1330],[902,1297],[922,1245],[965,1106],[989,993],[1034,824],[1061,716],[1058,685],[1039,665],[998,656],[935,647],[894,654],[861,675],[817,729],[715,874],[663,943],[627,960],[582,957],[544,940],[527,912],[512,841],[508,797],[519,774],[541,771],[584,797],[607,799],[628,786],[639,763],[632,736],[591,694],[561,655],[546,607],[540,580],[545,563],[561,556],[576,563],[610,600],[650,639],[684,654],[721,655],[754,642],[780,616],[841,516],[863,475],[861,456],[847,442],[809,428],[757,412],[713,418],[658,430],[598,454],[548,486],[516,527],[496,591],[470,702],[453,789],[453,851],[472,937]],l=c.length,u=[],d=0;
 for(let e=0;
@@ -62,7 +68,7 @@ e+=2)n+=D(t+e).line;
 return n/17});
 g.forEach((t,n)=>t.line=e[n])}function ee(e){let t=o(e);
 return 13.5*r(Math.min((t+500)/200,(530-t)/230))}function O(e,t){let n=o(e);
-return t>0&&n>-510&&n<540?Math.max(D(e).w+3,ee(e)+4):D(e).w+(Math.abs(n)<270?3:9+r(-t*D(e).k*1800,0,17))}function k(e,t){return Math.abs(o(e))<290?3:Math.abs(D(e).k)>.009?1:Math.abs(D(e).k)>.003?0:2}
+return t>0&&n>-510&&n<540?Math.max(D(e).w+3,ee(e)+4)+apronWidth(n):D(e).w+(Math.abs(n)<270?3:9+r(-t*D(e).k*1800,0,17))}function k(e,t){return Math.abs(o(e))<290?3:Math.abs(D(e).k)>.009?1:Math.abs(D(e).k)>.003?0:2}
 let A=[`Soft`,`Medium`,`Hard`,`Intermediate`,`Full wet`];
 function j(e){let t=Math.floor(Math.max(e,0)*1e3);
 return ("0"+Math.floor(t/6e4)).slice(-2)+`:`+("0"+Math.floor(t/1e3)%60).slice(-2)+`.`+("00"+t%1e3).slice(-3)}
@@ -178,7 +184,7 @@ this.gridIndex=0;
 this.launch=0;
 this.spec=gridTeams[e.team??3];this.cfg=Object.assign({},e),this.gridIndex=e.grid-1,this.pos=e.grid;
 let t=Array.from({length:21},(e,t)=>t);
-t.splice(this.gridIndex,0,21),this.cars=t.map(H),this.p=this.cars[this.gridIndex],this.next=this.tyre=e.tyre,this.tires=Array.from({length:4},()=>z(this.tyre)),this.fuel=e.laps*1.31+3.2,this.atmosphere(!0),this.cars.forEach(e=>{e.tyre=e.id===21?this.tyre:this.wet>.8?4:this.wet>.2?3:1,e.temp=P[e.tyre]-6}),this.speedPlan(),this.say(`Radio check. P`+e.grid+` on the grid. `+A[this.tyre]+` tyres fitted.`,12)}
+t.splice(this.gridIndex,0,21),this.cars=t.map(H),this.p=this.cars[this.gridIndex],this.next=this.tyre=e.tyre,this.tires=Array.from({length:4},()=>z(this.tyre)),this.fuel=e.laps*1.31+3.2,this.atmosphere(!0),this.cars.forEach(e=>{e.tyre=e.id===21?this.tyre:raceCompound(this,e,true),e.temp=P[e.tyre]-6}),this.speedPlan(),this.say(`Radio check. P`+e.grid+` on the grid. `+A[this.tyre]+` tyres fitted.`,12)}
 rand(){return this.seed=1664525*this.seed+1013904223>>>0,this.seed/4294967296}
 say(e,t=5){this.radio=e,this.messageTime=t}
 flash(e,t=3){this.banner=e,this.bannerTime=t}
@@ -213,7 +219,7 @@ if(e===`rescue`&&(this.phase===`formation`||this.phase===`race`)){if(this.pit)re
 for(let e=0;
 e<30&&this.cars.some(e=>e!==this.p&&Math.abs(o(e.s-this.p.s))<7);
 e++)this.p.s-=6;
-this.p.v=this.p.d=this.p.theta=this.lat=this.rate=this.sink=this.z=this.roll=this.pitch=this.vz=0,this.gear=1,this.phase===`race`&&(this.penalty+=5),this.flash(this.phase===`race`?`Recovered   +5s`:`Recovered`),this.yellow=3}this.gear>=0&&(e===`up`||e===`down`)&&(this.gear=r(this.gear+(e===`up`?1:-1),1,8),this.cut=.11),(e===`left`||e===`right`)&&(this.bias=r(this.bias+(e===`left`?-.01:.01),.52,.6),this.flash(`Brake bias   `+Math.round(100*this.bias)+`%`)),e===`diff`&&(this.diff=(this.diff+1)%3,this.flash(`Differential   `+[`Open`,`Balanced`,`Locked`][this.diff])),e===`map`&&(this.strategy=(this.strategy+1)%3,this.flash(`ERS   `+[`Recharge`,`Balanced`,`Attack`][this.strategy])),e===`tyre`&&(this.next=(this.next+1)%5,this.flash(`Next stop   `+A[this.next])),e===`aero`&&(this.manualAero=!this.manualAero,this.flash(this.manualAero?`Aero locked   Z`:`Active aero   Auto`)),e===`attack`&&(this.ready&&a(this.p.s)>=3435?(this.p.attack=!this.p.attack,this.flash(this.p.attack?`Overtake mode`:`Overtake off`)):this.flash(`Overtake unavailable`)),e===`pit`&&this.phase===`race`&&!this.pit&&(this.pitRequested=!this.pitRequested,this.say(this.pitRequested?`Box this lap. Automatic entry on the left. `+A[this.next]+` tyres.`:`Stay out. Pit request cancelled.`))}
+this.p.v=this.p.d=this.p.theta=this.lat=this.rate=this.sink=this.z=this.roll=this.pitch=this.vz=0,this.gear=1,this.phase===`race`&&(this.penalty+=5),this.flash(this.phase===`race`?`Recovered   +5s`:`Recovered`),this.yellow=3}this.gear>=0&&(e===`up`||e===`down`)&&(this.gear=r(this.gear+(e===`up`?1:-1),1,8),this.cut=.11),(e===`left`||e===`right`)&&(this.bias=r(this.bias+(e===`left`?-.01:.01),.52,.6),this.flash(`Brake bias   `+Math.round(100*this.bias)+`%`)),e===`diff`&&(this.diff=(this.diff+1)%3,this.flash(`Differential   `+[`Open`,`Balanced`,`Locked`][this.diff])),e===`map`&&(this.strategy=(this.strategy+1)%3,this.flash(`ERS   `+[`Recharge`,`Balanced`,`Attack`][this.strategy])),e===`tyre`&&(this.next=(this.next+1)%5,this.flash(`Next stop   `+A[this.next])),e===`aero`&&(this.manualAero=!this.manualAero,this.flash(this.manualAero?`Aero locked   X`:`Active aero   Auto`)),e===`attack`&&(this.ready&&a(this.p.s)>=3435?(this.p.attack=!this.p.attack,this.flash(this.p.attack?`Overtake mode`:`Overtake off`)):this.flash(`Overtake unavailable`)),e===`pit`&&this.phase===`race`&&!this.pit&&(this.pitRequested=!this.pitRequested,this.say(this.pitRequested?`Box this lap. Automatic entry on the left. `+A[this.next]+` tyres.`:`Stay out. Pit request cancelled.`))}
 step(){if(this.phase===`dnf`||this.phase===`finish`)return;
 this.elapsed+=t,this.timer+=t,this.tick++,this.messageTime-=t,this.bannerTime-=t,this.yellow=Math.max(0,this.yellow-t),this.tick%50==0&&this.atmosphere();
 let e=this.p;
@@ -229,24 +235,16 @@ if(n&&e.s>4309+L(this.gridIndex)-2){this.resetGrid();
 return}n||this.gear<0||this.timing(s),!this.pit&&this.contact(),!this.pit&&this.phase!=="dnf"&&this.tick%5==0&&this.fragments(),this.phase!=="finish"&&this.tick%25==0&&(this.pos=1+this.cars.filter(t=>t!==e&&t.s>e.s).length),Number.isFinite(e.s+e.v+e.d+this.rate+this.roll+this.z)||(this.phase=`dnf`,this.reason=`Vehicle telemetry lost`);raceAtmosphere(this)}
 // One crossing for each call. State is tied to circuit distance, not frame count.
 pitDrive(){
- const p=this.p, x=o(p.s), roll=(v)=>{v=r(v);return v*v*(3-2*v)}
+ const p=this.p, x=o(p.s)
  if(!this.pit){
   if(!this.pitRequested||x< -504||x>=-415||this.gear<0||p.s<0)return false
   this.pit=true; this.pitRequested=false;this.p.attack=this.p.aero=false; this.serviced=false; this.stop=0
   this.boxAt=-210+18*this.cfg.team
-  this.pitRun={start:x,offset:p.d,old:this.tyre,fresh:this.next,limit:this.limit,time:0,total:0,lift:0,stage:'ENTRY',fitted:false}
+  this.pitRun={box:this.boxAt,start:x,offset:p.d,old:this.tyre,fresh:this.next,limit:this.limit,time:0,total:0,lift:0,stage:'ENTRY',fitted:false}
   this.say('Pit assist on. Speed limit '+this.limit+'.',3)
  }
  const b=this.pitRun,d=this.boxAt-x,u=b.limit/3.6
- if(x>=512){
-  // Never return the steering while overlapping a car on the racing line.
-  const busy=this.cars.some(a=>a!==p&&!a.finished&&Math.abs(o(a.s-p.s))<5.8&&Math.abs(a.d-p.d)<2.2)
-  if(!busy||x>527){
-   this.pit=false;this.pitRun=null;this.gear=2;this.steer=0;this.reverseHold=0
-   this.pedal=this.stick=this.pedalB=this.gas=this.brake=0
-   this.say('Pit exit. You have control.',4);this.flash('MANUAL CONTROL',2.8);return false
-  }
- }
+ if(x>=pitLayout.exit)return this.releasePit()
  this.limit=b.limit;this.lat=this.rate=this.gx=this.gy=this.deploy=this.sink=this.roll=this.pitch=this.z=this.vz=this.rollV=this.pitchV=this.kick=this.hydro=this.sparks=0
  this.surface=0;this.gear=1;p.aero=p.attack=false;this.cut=0
  if(!this.serviced&&d<=.004){
@@ -262,10 +260,9 @@ pitDrive(){
   }
   b.time=Math.min(b.total,b.time+t);this.stop=b.total-b.time
   // Use one shared service clock for the handoff, wheel meshes and tool audio.
-  b.serviceTime=b.time*2.12/b.change
+  serviceClock(b)
   b.stage=b.time<b.change?'TYRE CHANGE':'REPAIRS'
-  b.lift=.092*roll(b.time/.26)*roll(this.stop/.3)
-  p.s+=d;p.d=14.1;p.v=p.vd=p.theta=this.steer=this.gas=0;this.brake=1;this.rpm=3950+Math.sin(this.elapsed*21)*120
+  p.s+=d;p.d=pitLayout.stall;p.v=p.vd=p.theta=this.steer=this.gas=0;this.brake=1;this.rpm=3950+Math.sin(this.elapsed*21)*120
   if(!b.fitted&&b.serviceTime>=1.52){
    this.tyre=p.tyre=b.fresh;this.tires=this.tires.map(()=>z(this.tyre))
    this.tyreWarning=0;b.fitted=true;this.speedPlan()
@@ -275,28 +272,30 @@ pitDrive(){
    this.serviced=true;this.front=this.pull=this.floor=this.rear=this.lastHit=this.impact=this.damage=0
    this.struts.fill(0);this.strike=null;this.noseSide=this.tailSide=0
    this.lastStop=b.total;this.stopCount=(this.stopCount||0)+1
-   b.stage='RELEASE';this.say('Clear to go. Limiter on.',2.6)
+   b.released=true;b.stage='RELEASE';this.say('Clear to go. Limiter on.',2.6)
   }
   return true
  }
  b.stage=x< -300?'ENTRY':this.serviced?'EXIT':d<35?'APPROACH':'PIT LANE'
- const path=v=> {
-  const line=11.98+2.12*roll((30-Math.abs(v-this.boxAt))/24)
-  if(v< -301)return b.offset+(line-b.offset)*roll((v-b.start)/(-301-b.start))
-  if(v<301)return line
-  return line*(1-roll((v-301)/209))
- }
+ const path=v=>pitLine(b,v)
  const slope=(path(x+.25)-path(x-.25))*2
- const target=this.serviced?u:Math.min(Math.sqrt(u*u+34*Math.max(0,-305-x)),Math.sqrt(18*Math.max(0,d)))
+ const target=pitSpeed(this,p,b,this.serviced?u:Math.min(Math.sqrt(u*u+34*Math.max(0,-305-x)),Math.sqrt(18*Math.max(0,d))))
  const old=p.v
  p.v=Math.max(0,old+r(target-old,-20*t,7.5*t))
- const dx=Math.min(this.serviced?1:d,p.v*t)
+ const dx=Math.min(this.serviced?pitLayout.exit-x:d,p.v*t)
  p.s+=dx;p.d=path(x+dx);p.theta=Math.atan(slope);p.vd=p.v*slope
  this.steer=r((path(x+2)-2*path(x)+path(x-2))*.85+D(a(p.s)).k*3.4,-.36,.36)
  this.brake=r((old-p.v)/(t*20));this.gas=this.brake>.01?0:p.v<target?.63:.14
  this.gear=p.v>55?5:p.v>39?4:p.v>28?3:p.v>20?2:1;this.rpm=4100+Math.min(7500,p.v*303/this.gear)
  for(let wheel of this.tires){wheel.omega=p.v/.354;wheel.slip=wheel.alpha=wheel.stroke=0}
+ if(x+dx>=pitLayout.exit-1e-7)this.releasePit()
  return true
+}
+releasePit(){
+ this.pit=false;this.pitRun=null;this.reverseHold=0
+ this.pedal=this.pedalB=this.stick=this.gas=this.brake=0
+ this.say('Pit exit. You have control.',4);this.flash('MANUAL CONTROL',2.8)
+ return false
 }
 notifyTyres(){
  if(this.pit||this.pitRequested||this.phase!=='race')return
@@ -376,7 +375,7 @@ let se=this.water[this.cell(u,l.d)];
 this.wet=se;
 for(let e=0;
 e<4;
-e++){let a=this.tires[e],o=ne[e],s=re[e],c=e<2,p=l.d+s+o*l.theta,_=Math.abs(p)-d.w,v=_>-.14&&_<.08,y=_>.08&&_<1.05&&Math.abs(d.k)>.002,b=this.pit&&Math.abs(p-ee(u))<4,x=_>.08&&!y&&!b,S=x&&_>3&&Math.abs(d.k)>.004,C=this.cell(u+o,p),w=this.water[C],T=y?.016+.012*Math.sin((u+o)*4.9)+(_>.74?.05:0):x?.005*Math.sin(u*2+s):.0016*Math.sin(u*1.16+o);
+e++){let a=this.tires[e],o=ne[e],s=re[e],c=e<2,p=l.d+s+o*l.theta,_=Math.abs(p)-d.w,v=_>-.14&&_<.08,y=_>.08&&_<1.05&&Math.abs(d.k)>.002,b=this.pit&&Math.abs(p-ee(u))<4||u>=pitLayout.exit-3&&u<530&&p>d.w&&p<ee(u)+4,x=_>.08&&!y&&!b,S=x&&_>3&&Math.abs(d.k)>.004,C=this.cell(u+o,p),w=this.water[C],T=y?.016+.012*Math.sin((u+o)*4.9)+(_>.74?.05:0):x?.005*Math.sin(u*2+s):.0016*Math.sin(u*1.16+o);
 this.surface=Math.max(this.surface,S?3:x?2:+!!y),a.dirt=r(a.dirt+t*(x?.9:-f*(1+w)/275)),a.pressure=Math.max(0,a.pressure-a.leak*t);
 let E=(c?.3525:.355)*(.68+.32*a.pressure/153),D=T-this.z-this.roll*s+this.pitch*o-(c?.3525:.355)+E,A=c?215e3:165e3,j=D>a.stroke?6200:8600,M=A*D+r((D-a.stroke)*j/t,-6e3,6500)+Math.max(0,D-.04)*2e5-this.roll*s*36e3-this.z*22e3;
 a.stroke=D;
@@ -509,6 +508,91 @@ function radius(p,x,y){return Math.abs(p[5]*x+p[6]*y)*p[2]+Math.abs(p[5]*y-p[6]*
 var gridSeats=seats,seatTeams=lineUp;
 function raceSeat(u,id){var s=gridSeats[u.cfg.team];return id===21?s:id===s?21:id;}
 function raceTeam(u,c){return seatTeams[raceSeat(u,c.id)];}
+// Each pit wall has a wear target, a preferred dry opener and a crossover
+// tolerance. Split teammates by driver number in the actual roster, including
+// when the player swaps seats with the last car on the grid.
+const pitWalls=[
+ [.65,0,.00],[.69,1,.03],[.76,1,-.01],[.63,0,.04],[.72,1,-.04],
+ [.78,2,-.02],[.68,0,.01],[.61,0,.05],[.71,1,.02],[.75,2,-.03],[.67,1,.00]
+]
+function raceCompound(u,c,opening=false){
+ const [target,opener,bias]=pitWalls[raceTeam(u,c)]
+ const second=raceSeat(u,c.id)%2
+ // Sample the racing line instead of the pit apron or the player's cell.
+ let water=0
+ for(let m=100;m<4309;m+=430)water+=u.water[u.cell(m,D(m).line)]/10
+ const rain=u.raining
+ if(u.cfg.weather===5)return 3
+ if(water>.62+bias||rain>.68&&water>.34)return 4
+ if(water>.15+bias*.5||rain>.12)return 3
+ const left=u.cfg.laps-(opening?0:Math.ceil(c.s/4309))
+ if(opening)return left===1?0:second?1+(opener===1&&left>5?1:0):opener
+ const sprint=left<=3+(target<.69?1:0)
+ const choice=sprint?0:left>12||target>.73?2:1
+ if(choice!==c.tyre)return choice
+ return choice===1?(left>6?2:0):1
+}
+function boxThisLap(u,c){
+ const lap=Math.ceil(c.s/4309),length=u.cfg.laps
+ if(lap>=length)return false
+ const team=raceTeam(u,c),[target]=pitWalls[team],next=raceCompound(u,c)
+ const wrong=(c.tyre>=3||next>=3)&&c.tyre!==next
+ const lifePerLap=c.wear/Math.max(.75,(c.s-(c.fittedAt||0))/4309)
+ const worn=c.wear+lifePerLap*.6>=target
+ // A five-lap GP has one strategic window. Longer distances can require
+ // several stints as wear and the weather evolve.
+ const offset=((team*7)%5-2)*.085+(raceSeat(u,c.id)%2?.115:-.115)
+ const window=Math.max(1,Math.min(length-1,Math.round(length*(.5+offset))))
+ const plan=!c.stops&&lap>=window
+ if(c.serviceDamage>.10)return true
+ if(!wrong&&!worn&&!plan)return false
+ if(!wrong&&c.stops&&c.wear+(length-lap)*lifePerLap<.90)return false
+ return true
+}
+function pitLine(b,at){
+ const smooth=x=>{x=r(x);return x*x*(3-2*x)}
+ const {lane,stall,exit}=pitLayout
+ if(at< -301)return b.offset+(lane-b.offset)*smooth((at-b.start)/(-301-b.start))
+ if(at>exit)return lane*(1-smooth((at-exit)/(510-exit)))
+ return lane+(stall-lane)*smooth((14.7-Math.abs(at-b.box))/10.4)
+}
+// Both drivers use the same lane. Queue before turning in to a busy box,
+// then let cars on the fast lane pass before rejoining it.
+function pitSpeed(u,c,b,desired){
+ const x=o(c.s)
+ // Leave the garage at walking pace until the front wing clears the jacks.
+ const gap=Math.abs(b.box-x)
+ if(gap<23)desired=Math.min(desired,Math.sqrt(35+Math.max(0,gap-9)*24))
+ for(const q of u.cars){
+  if(q===c||q.finished)continue
+  const state=q===u.p?(u.pit&&u.pitRun):q.pitState
+  if(!state)continue
+  const ds=o(q.s-c.s),toBox=b.box-x
+  // Hold on the marks until the fast lane is clear. Once the car moves
+  // off the jacks it owns its merge gap, even during the diagonal move.
+  const inLane=q.d>9.5&&q.d<pitLayout.stall-.46
+  if(b.released&&x<b.box+.05&&inLane&&ds<11&&ds> -Math.max(5.7,q.v*1.75))desired=0
+  if(ds>0&&ds<95){
+   const queue=state.box===b.box&&o(q.s)<b.box+6&&toBox>0
+   const exiting=state.released&&o(q.s)>state.box+.02&&o(q.s)<state.box+18
+   // A clear box can be passed. Traffic still entering the stall
+   // has priority until its rear axle clears the through lane.
+   const vacated=q.d>=pitLayout.stall-.13&&state.box!==b.box&&!exiting
+   if(!vacated||queue){
+    if(queue)desired=Math.min(desired,Math.sqrt(24*Math.max(0,toBox-20)))
+    const room=ds-6.4
+    desired=Math.min(desired,Math.sqrt(q.v*q.v+24*Math.max(0,room)),Math.max(0,q.v+.89*room))
+   }
+  }
+ }
+ return desired
+}
+function serviceClock(b){
+ b.serviceTime=b.time*2.12/b.change
+ const smooth=t=>{t=r(t);return t*t*(3-2*t)}
+ b.lift=.092*smooth(b.time/.26)*smooth((b.total-b.time)/.3)
+ b.changing=b.serviceTime>.33&&b.serviceTime<1.52
+}
 function planRivals(u,formation){
  var p=u.p,cars=u.cars,skill=u.skill;
  u.tow=0;
@@ -522,29 +606,28 @@ function planRivals(u,formation){
    var compound=c.tyre,stint=[63000,87200,113000,87700,99800][compound];
    var wearFactor=(.915+((c.id*17)%23)*.0085)*(1+.17*r(Math.abs(track.k)*speed*speed/32));
    if(compound>=3)wearFactor*=1+1.23*r(.38-wet,0,.38);
-   // Compress tyre life for short events but don't schedule compulsory stops.
+   // Scale wear to race distance, while keeping each compound distinct.
    var scale=u.cfg.laps<=5?3.55:u.cfg.laps<=16?1.38:1;
    c.wear=r(c.wear+.02*speed*wearFactor*scale/stint);
    var entry=o(c.s),remaining=u.cfg.laps*4309-c.s;
-   if(entry>=-805&&entry< -455&&c.s>0&&remaining>1000){
-    var wrong=(wet>.59&&compound<3)||(wet<.09&&compound>=3);
-    if(c.wear>=.687+.011*((c.id*13)%9)||wrong)c.box=true;
+   if(entry>=-930&&entry< -505&&c.s>0&&remaining>1000&&!c.box){
+    // Re-evaluate the strategy every 0.5 s on the approach.
+    if(!c.checkAt||u.elapsed>=c.checkAt){c.checkAt=u.elapsed+.5;c.box=boxThisLap(u,c)}
    }
    if(c.box&&entry>=-505&&entry< -429&&remaining>970){
-    var team=raceTeam(u,c),stall=-210+18*team;
-    var reserved=u.pit&&team===u.cfg.team;
-    for(var j=0;j<cars.length;j++){
-     var other=cars[j],b=other.pitState;
-     if(b&&b.box===stall&&!b.released)reserved=true;
-     if(other===c||other.finished)continue;
-     var apart=o(other.s-c.s),closingIn=other.v-speed;
-     if(other.d>c.d-1&&apart<7&&apart> -Math.max(7,closingIn*1.3+6))reserved=true;
-    }
-    // Defer a double stack until a safe slot. Never cut across an occupied lane.
-    if(!reserved&&c.d>1.8){
+    const team=raceTeam(u,c),stall=-210+18*team
+    const blocked=cars.some(other=>{
+     if(other===c||other.finished)return false
+     const apart=o(other.s-c.s),closingIn=other.v-speed
+     return other.d>c.d-1&&apart<6&&apart> -Math.max(6,closingIn*.75+5.6)
+    })
+    if(!blocked&&c.d>1.8){
+     const change=1.98+.57*wet+.045*((c.id*13+c.stops)%12)
+     const repair=c.serviceDamage>.10?1.45+2.35*c.serviceDamage:0
      c.pitState={start:entry,offset:c.d,box:stall,limit:u.limit/3.6,time:0,
-       duration:1.98+.57*u.wet+.045*((c.id*13+(c.stops||0))%12),released:false,changing:false};
-     c.aero=c.attack=false;c.box=false;c.passId=-1;c.rolling=true;continue;
+       old:c.tyre,fresh:raceCompound(u,c),change,repair,total:change+repair,serviceTime:0,
+       lift:0,fitted:false,released:false,changing:false}
+     c.aero=c.attack=false;c.box=false;c.passId=-1;c.rolling=true;continue
     }
    }
    if(entry>=-429&&entry<0)c.box=false;
@@ -651,55 +734,79 @@ function planRivals(u,formation){
 }
 function pitRival(u,c){
  var b=c.pitState,x=o(c.s),dist=b.box-x,dt=.002;
- function smooth(t){t=r(t);return t*t*(3-2*t);}
- function path(at){
-   if(at< -301)return b.offset+(11.54-b.offset)*smooth((at-b.start)/(-301-b.start));
-   if(at>301)return 11.54*(1-smooth((at-301)/209));
-   return 11.54+2.56*smooth((14.5-Math.abs(at-b.box))/12.5);
- }
+ const path=at=>pitLine(b,at)
  if(!b.released&&dist<.003){
-   c.s+=dist;c.d=14.1;c.v=c.vd=c.theta=0;
-   b.time+=dt;b.changing=b.time>.33&&b.time<b.duration*.72;
-   if(!b.fitted&&b.time>=b.duration*.72){
-    b.fitted=true;c.wear=0;c.tyre=u.wet>.64?4:u.wet>.18?3:c.tyre===1?2:1;c.temp=P[c.tyre]-8;
+   c.s+=dist;c.d=pitLayout.stall;c.v=c.vd=c.theta=0;
+   if(!b.time)b.fresh=raceCompound(u,c)
+   b.time=Math.min(b.total,b.time+dt);serviceClock(b)
+   if(!b.fitted&&b.serviceTime>=1.52){
+    b.fitted=true;c.wear=0;c.tyre=b.fresh;c.temp=P[c.tyre]-8;c.fittedAt=c.s
    }
-   if(b.time>=b.duration){
-    b.released=true;c.stops=(c.stops||0)+1;c.lastStop=b.time;c.lastBox=b.box;
+   if(b.time>=b.total){
+    b.released=true;c.serviceDamage=0;c.stops++;c.lastStop=b.time;c.lastBox=b.box;
     u.pitReport={id:c.id,compound:c.tyre,time:b.time,at:u.elapsed};
    }
    return;
  }
  var target=b.released?b.limit:Math.min(Math.sqrt(b.limit*b.limit+32*Math.max(0,-306-x)),Math.sqrt(18*Math.max(0,dist)));
- if(x>315)target=Math.min(47,b.limit+(x-315)*.14);
+ if(x>pitLayout.exit)target=Math.min(47,b.limit+(x-pitLayout.exit)*.14);
  for(var j=0;j<u.cars.length;j++){
   var q=u.cars[j];if(q===c||q.finished)continue;
   var ds=o(q.s-c.s);
-  var sameEntry=x< -290&&(q.pitState||q===u.p&&u.pit);
-  if(ds>0&&ds<92&&(sameEntry||Math.abs(q.d-c.d)<2.28)&&!(q.d>13.87&&Math.abs(o(q.s)-b.box)>16&&c.d<12.15))target=Math.min(target,Math.sqrt(q.v*q.v+24*Math.max(0,ds-6)),Math.max(0,q.v+(ds-6)*.89));
+  if(!q.pitState&&q!==u.p&&x< -290&&ds>0&&ds<92&&Math.abs(q.d-c.d)<2.28)
+   target=Math.min(target,Math.sqrt(q.v*q.v+24*Math.max(0,ds-6)),Math.max(0,q.v+(ds-6)*.89))
   // Predict when through traffic will clear the first point of overlap.
   // Give up speed on the apron, while the car still has its own lane.
-  if(x>=301&&x<510&&!q.pitState&&q.d<9.5&&q.d> -4&&ds<9&&ds> -520&&q.v>3){
-   var join=301,high=510,side=q.d+r(q.vd||0,0,3)*.65;
+  if(x>=pitLayout.exit&&x<510&&!q.pitState&&q.d<9.5&&q.d> -4&&ds<9&&ds> -520&&q.v>3){
+   var join=pitLayout.exit,high=510,side=q.d+r(q.vd||0,0,3)*.65;
    if(side< -2.8)continue;
    for(var k=0;k<6;k++){
     var mid=(join+high)*.5;
     if(path(mid)>side+2.68)join=mid;else high=mid;
    }
    var toJoin=Math.max(join,335)-x,through=q.v;
-   var runTime=Math.log(1+.14*(510-Math.max(x,315))/Math.max(c.v,b.limit))/.14+Math.max(0,315-x)/b.limit;
+   var runTime=Math.log(1+.14*(510-Math.max(x,pitLayout.exit))/Math.max(c.v,b.limit))/.14+Math.max(0,pitLayout.exit-x)/b.limit;
    if(toJoin>0&&ds+through*(runTime+.85)>510-x-8){
     var clearAt=(toJoin+9-ds)/through;
     target=Math.min(target,Math.max(0,toJoin/clearAt-.5));
    }
   }
-  if(b.released&&x<b.box+4&&ds<6&&ds> -30&&q.d>10&&q.d<13&&q.v>2)target=0;
  }
+ target=pitSpeed(u,c,b,target)
  c.v=Math.max(0,c.v+r(target-c.v,-21*dt,7.5*dt));
  var move=Math.min(b.released?1:dist,c.v*dt),last=c.d;
  c.s+=move;c.d=path(x+move);c.vd=(c.d-last)/dt;c.theta=Math.atan2(c.vd,c.v+1);
  if(x+move>=510){c.pitState=null;c.box=false;c.cmdVd=c.vd=0;c.theta=0;c.deflect=c.spin=0;}
 }
 
+// A classified car keeps moving but never crosses another timing gate.
+// Steer off the racing line, match the speed of the car ahead, and leave
+// room for drivers still racing. The spectator field includes the player.
+function rollOn(u,c){
+ if(c.retired)return
+ if(c.pitState){pitRival(u,c);return}
+ const dt=.002
+ if(c.coolGoal==null||u.tick%10===0){
+  const pt=D(a(c.s)),edge=pt.w-1.65
+  const look=D(a(c.s+32))
+  if(!c.coolSide)c.coolSide=look.line>0?-1:1
+  let goal=c.coolSide*edge
+  let pace=Math.min(39,Math.max(16,u.limits[Math.floor(a(c.s+12))]*.76))
+  for(const q of u.cars){
+   if(q===c||q.retired||q.d>9.7)continue
+   const gap=o(q.s-c.s)
+   if(gap< -25||gap>80)continue
+   if(Math.abs(gap)<7)goal=q.d>=c.d?Math.min(goal,q.d-2.7):Math.max(goal,q.d+2.7)
+   if(gap>0&&Math.abs(q.d-c.d)<2.65)pace=Math.min(pace,Math.max(0,q.v+.95*(gap-8)))
+  }
+  c.coolGoal=r(goal,-edge,edge);c.coolPace=pace;c.aero=c.attack=false
+ }
+ c.v+=r(c.coolPace-c.v,-dt*13,dt*4.8)
+ const lateral=r((c.coolGoal-c.d)*1.8,-3.7,3.7)*r(c.v/7)
+ c.vd+=r(lateral-c.vd,-dt*9,dt*9)
+ c.d+=c.vd*dt;c.s+=c.v*dt
+ c.theta=Math.atan2(c.vd,c.v+1)
+}
 function crossing(u,c){
  if(c.s<c.completed*4309)return
  if(c.split!==null)c.fast=Math.min(c.fast||Infinity,u.raceTime-c.split)
@@ -710,7 +817,8 @@ function advanceTraffic(u,formation){
     var cars=u.cars;
     for(var i=0;i<cars.length;i++){
         var c=cars[i];
-        if(c===u.p||c.finished||!c.rolling)continue;
+        if(c.finished){rollOn(u,c);continue}
+        if(c===u.p||!c.rolling)continue;
         if(c.pitState){pitRival(u,c);if(!formation)crossing(u,c);continue;}
         var grip=1-.27*u.wet;
         c.s+=c.v*.002;
@@ -740,6 +848,10 @@ function advanceTraffic(u,formation){
             c.s-=nx*push;b.s+=nx*push;c.d-=ny*push;b.d+=ny*push;
             c.v=Math.max(0,c.v-j*nx);b.v=Math.max(0,b.v+j*nx);
             c.vd-=j*ny;b.vd+=j*ny;
+            if(j>2.7&&!c.pitState&&!b.pitState&&!formation){
+             const hit=(j-2.7)*.08
+             c.serviceDamage=r((c.serviceDamage||0)+hit);b.serviceDamage=r((b.serviceDamage||0)+hit)
+            }
             c.spin+=r((y*nx-x*ny)*j*.08,-.9,.9);b.spin-=r((y*nx-x*ny)*j*.08,-.9,.9);
         }
     }
@@ -822,6 +934,7 @@ function resolveContacts(u){
             var climb=r(tread*85,-fric*jn,fric*jn);
             u.vz=r(u.vz+climb*inv,-4,5);u.pitchV=r(u.pitchV-climb*A1[0]/1150,-2,2);
         }
+        if(!other.pitState&&u.phase==='race')other.serviceDamage=r((other.serviceDamage||0)+Math.max(0,Math.hypot(jn,jt)/805-2.7)*.08)
         u.hit(Math.hypot(jn,jt)*inv,A1[4],Math.sign(Math.abs(ny)>.12?ny:A1[1]||Math.sign(dd)||1),1);
         if(u.phase==="dnf")return;
     }
@@ -896,7 +1009,7 @@ function raceAtmosphere(u){
   var h=stands[k],dist=Math.abs(o(s-h.at));
   h.energy*=.954;
   for(var j=0;j<u.cars.length;j++){
-   var car=u.cars[j];if(car.finished||car.v<7)continue;
+   var car=u.cars[j];if(car.retired||car.v<7)continue;
    var ds=o(car.s-h.at);
    if(ds>=0&&ds<car.v*.05+1&&u.elapsed-(h.last[j]||-99)>1){
     h.last[j]=u.elapsed;h.energy=Math.min(1.6,h.energy+.43+.57*r(car.v/70));
@@ -1048,7 +1161,11 @@ function pump(n,gas,brake,steer,boost,cmd) {
 function spectatorSnapshot(race){
  const u=Object.assign(Object.create(U.prototype),structuredClone(race))
  u.p=u.cars.find(c=>c.id===21)
+ u.p.retired=race.phase==='dnf'
  u.p.finished=u.p.finished||Infinity
+ if(!u.p.retired&&u.pitRun){
+  u.p.pitState={...u.pitRun,limit:u.pitRun.limit/3.6,released:u.serviced}
+ }
  u.pit=false;u.phase='race';u.yellow=0
  return u
 }

@@ -51,7 +51,7 @@ class Motors{
    set(v.gain,intro?.037*leadGain*r.gas/ratio:0,.022)
   }
   set(this.bus.gain,(intro?.99:mode===0?.68:.78)*(window.speechSynthesis?.speaking ? .58:1),.09)
-  const st=r.pitRun?.serviceTime||0
+  const st=(r.p.pitState||r.pitRun)?.serviceTime||0
   let gun=Math.max(0,1-Math.abs(st-.254)/.171,1-Math.abs(st-1.676)/.225)
   set(this.gun.v.gain,gun*.32,.012);set(this.gun.f.frequency,1410+gun*1880+Math.sin(now*66)*178,.011)
   set(this.ratchet.v.gain,gun*(.043+.031*Math.sin(now*151)),.009);set(this.ratchet.o.frequency,115+gun*138,.012)
@@ -69,7 +69,7 @@ class Motors{
   set(this.rain.v.gain,.032*r.raining+.052*r.wet*clamp(p.v/70))
   for(let a of r.cars){
    let v=this.voices[a.id],mine=p===a,ds=local(a.s-(trackside?-40:p.s)),dx=ear-a.d,dist=Math.hypot(ds,dx)
-   if(!mine&&(dist>85||a.finished)){if(v.on){set(v.eng.v.gain,0);set(v.sub.v.gain,0);v.on=false}continue}
+   if(!mine&&(dist>85||a.retired)){if(v.on){set(v.eng.v.gain,0);set(v.sub.v.gain,0);v.on=false}continue}
    v.on=true
    let car=teamOf(a.id,t),velocity=a.v*3.6,bands=[0,123,159,195,231,263,290,318,355],gear=mine?r.gear:1
    if(!mine)while(gear<8&&velocity>bands[gear]*.96)gear++

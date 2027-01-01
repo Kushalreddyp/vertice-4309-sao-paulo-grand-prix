@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Vértice 4309 · São Paulo Grand Prix</title><meta name="description" content="Race a 22-car field at Interlagos. Choose a team, tune your steering and drive the São Paulo Grand Prix in your browser."><meta name="theme-color" content="#080b12">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Aella 4309 · São Paulo Grand Prix</title><meta name="description" content="Race a 22-car field at Interlagos. Choose a team, tune your steering and drive the São Paulo Grand Prix in your browser."><meta name="theme-color" content="#080b12">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23fa2846' d='M19 10H58L45 29H6zm-2 25H48L34 54H4z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?reel=44">
-<link rel="stylesheet" href="paddock.css?grid=1"><script defer src="grid.js?grid=1"></script><script defer src="simulation.js?grid=1"></script><script defer src="models.js?track=511"></script><script defer src="decoder.js"></script><script defer src="garage-models.js"></script><script defer src="atmosphere.js?apex=62"></script><script defer src="liveries.js?grid=1"></script><script defer src="render.js?grid=1"></script><script defer src="sound.js"></script><script defer src="calls.js?grid=1"></script><script defer src="paddock.js?grid=1"></script><script defer src="broadcast.js?grid=1"></script><script defer src="race.js?grid=1"></script><meta property="og:title" content="Vértice 4309"><meta property="og:description" content="Choose your team and race a 22-car field through 15 corners at Interlagos in a 3D browser Grand Prix."><meta property="og:image" content="./vertice-4309_og.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="./vertice-4309_og_wide.png"><script defer src="offline.js?grid=1"></script><style>
+<link rel="stylesheet" href="style.css?reel=45">
+<link rel="stylesheet" href="paddock.css?grid=5"><script defer src="grid.js?grid=2"></script><script defer src="simulation.js?grid=5"></script><script defer src="models.js?track=511"></script><script defer src="decoder.js"></script><script defer src="garage-models.js"></script><script defer src="atmosphere.js?apex=63"></script><script defer src="liveries.js?grid=2"></script><script defer src="render.js?grid=5"></script><script defer src="sound.js?grid=5"></script><script defer src="calls.js?grid=2"></script><script defer src="paddock.js?grid=5"></script><script defer src="broadcast.js?grid=5"></script><script defer src="race.js?grid=5"></script><meta property="og:title" content="Aella 4309"><meta property="og:description" content="Choose your team and race a 22-car field through 15 corners at Interlagos in a 3D browser Grand Prix."><meta property="og:image" content="./aella-4309_og.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="./aella-4309_og_wide.png"><script defer src="offline.js?grid=5"></script><style>
 #trackShot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #studio{background:#111b29dc;color:white;border:1px solid #8396ae80;font:700 .78rem/1.1 "Segoe UI",Arial,sans-serif;letter-spacing:.055em;text-transform:uppercase;cursor:pointer;padding:.66em .94em;border-radius:4px;white-space:nowrap}
 #studio:hover,#studio:focus-visible{background:#334159;border-color:#bdd0e4}
 @media(max-width:860px),(max-aspect-ratio:11/10){#studio{font-size:.68rem;padding:.52em .73em}}
-@media(max-width:530px){.showcase-tools #inspect,#studio,#watch{font-size:clamp(8px,2.23vw,11px);padding:.54em .56em;min-height:30px}.showcase-tools{gap:4px}}
-#cinema{width:min(96vw,156.44dvh)}
-#raceFilm{aspect-ratio:16/9}
+@media(max-width:530px){.showcase-tools #inspect,#studio{font-size:clamp(8px,2.23vw,11px);padding:.54em .56em;min-height:30px}.showcase-tools{gap:4px}}
+
+
 #opening{background:#080d13 center center / cover no-repeat}
 #openingMovie{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:57% 50%;pointer-events:none}
 .op-veil{background:linear-gradient(90deg,#030710da,rgba(6,12,21,.44) 29%,transparent 58%),linear-gradient(#040710b3,transparent 28%,transparent 67%,#040810bf 97%)}
@@ -18,25 +18,25 @@
 </head>
 <body class="opening">
 <canvas id="world" hidden></canvas><canvas id="hud" hidden></canvas>
-<div id="opening" aria-label="Vértice 4309 opening sequence">
+<div id="opening" aria-label="Aella 4309 opening sequence">
   <video id="openingMovie" muted playsinline loop preload="auto" aria-hidden="true" disablepictureinpicture></video>
   <div class="op-veil"></div>
   <div class="op-top"><span class="op-badge"><i></i><i></i><i></i></span><span>SÃO PAULO <b>/</b> INTERLAGOS</span></div>
   <div class="op-title">
-    <div class="op-word">VÉRTICE</div><div class="op-no">4309</div>
-    <div class="op-credit">Developed by <strong>Vértice Racing Studio</strong></div>
+    <div class="op-word">AELLA</div><div class="op-no">4309</div>
+    <div class="op-credit">Developed by <strong>Aella Racing Studio</strong></div>
   </div>
   <div class="op-pulse"><i></i><i></i><i></i><i></i><i></i></div>
   <button id="op-start" type="button" disabled><span>Press any key to start</span></button>
   <div class="op-flag"><i></i><i></i><i></i><i></i></div>
   <div class="op-speed"><b id="op-velocity">000</b> KM/H</div>
-  <div class="op-sting"><div class="op-insignia"><i></i><i></i><i></i></div><strong>Vértice Racing Studio</strong><small id="op-status" role="status">Loading circuit</small></div>
+  <div class="op-sting"><div class="op-insignia"><i></i><i></i><i></i></div><strong>Aella 4309</strong><small id="op-status" role="status">Loading circuit</small></div>
   <div class="op-slash"></div>
 </div>
 <main id="garage" hidden>
-  <div class="watermark" aria-hidden="true"><svg viewBox="0 0 160 90"><path fill="currentColor" d="M3 7H149L132 30H58L87 74H46ZM69 39H125L96 80Z"/></svg>VÉRTICE <em>4309</em></div>
+  <div class="watermark" aria-hidden="true"><svg viewBox="0 0 160 90"><path fill="currentColor" d="M3 7H149L132 30H58L87 74H46ZM69 39H125L96 80Z"/></svg>AELLA <em>4309</em></div>
   <div id="toprail">
-    <button data-route="home" class="brandMark" aria-label="Dashboard"><svg viewBox="0 0 160 90"><path fill="#ff2947" d="M3 7H149L132 30H58L87 74H46ZM69 39H125L96 80Z"/></svg>VÉRTICE <b>4309</b></button>
+    <button data-route="home" class="brandMark" aria-label="Dashboard"><svg viewBox="0 0 160 90"><path fill="#ff2947" d="M3 7H149L132 30H58L87 74H46ZM69 39H125L96 80Z"/></svg>AELLA <b>4309</b></button>
     <div class="railnav"><button data-route="teams">Teams</button><button data-route="controls">Controls</button><button data-route="play">Play</button></div>
     <div class="topend"><button id="who" data-route="team"></button><button data-route="settings" aria-label="Settings" class="cog"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 6H9M13 6H21M3 12H14M18 12H21M3 18H6M10 18H21"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><span>Settings</span></button></div>
   </div>
@@ -52,7 +52,7 @@
       <button data-route="controls" class="help"><svg viewBox="0 0 36 32"><path d="M10 6H26Q31 6 33 18L34 23Q33 30 26 24L23 21H13L10 24Q3 30 2 23L3 18Q5 6 10 6Z M8 14H16M12 10V18M23 15H25M27 12H29"/></svg><span>Controls<small>Inputs &amp; requirements</small></span><b>↗</b></button>
       <button data-route="play"><svg viewBox="0 0 36 32"><path d="M5 31V3M6 4Q12 0 20 4T33 4V20Q27 24 20 20T6 20Z M14 3V19M24 6V21M6 12Q12 8 20 12T33 12"/></svg><span>Play<small id="raceHint"></small></span><b>→</b></button>
      </div>
-     <div class="footrail"><span>VÉRTICE RACING STUDIO</span><button id="watch" aria-haspopup="dialog">▶ &nbsp; Watch trailer</button></div>
+     <div class="footrail"><span>AELLA RACING STUDIO</span><span>SÃO PAULO GRAND PRIX</span></div>
    </section>
    <section id="teamsPage" class="deck" hidden><div class="crumb"></div><h2>Choose a team</h2><div id="teamList"></div></section>
    <section id="teamPage" class="deck" hidden><div class="crumb"></div><div id="profileHead"></div>
@@ -89,7 +89,7 @@
     <div class="setupSplit"><div class="paper"><h3>Audio &amp; display</h3>
      <div class="prefs"><button class="sound">Sound on</button><button id="talk">Commentary on</button><button id="guideLine">Racing line on</button><button class="full">Fullscreen</button><button id="saveGame" title="Download a standalone HTML copy">Save offline</button></div><div id="prefQuality"></div>
      <p id="status" role="status"></p></div>
-     <article class="paper"><h3>Terms &amp; conditions</h3><p>Vértice 4309 is an independent, fictional racing game by Vértice Racing Studio. The circuit is a simulation for entertainment. Teams, drivers and sponsors in the playable championship are fictional. No official championship endorsement is implied.</p>
+     <article class="paper"><h3>Terms &amp; conditions</h3><p>Aella 4309 is an independent, fictional racing game by Aella Racing Studio. The circuit is a simulation for entertainment. Teams, drivers and sponsors in the playable championship are fictional. No official championship endorsement is implied.</p>
      <p>You can play, replay and save an offline copy for personal use. Third-party assets remain under their own licences. Offline play requires the same browser graphics support.</p>
      <p>Your race setup is saved in this browser. Clearing site data resets those preferences. Scores are local to each race. The game does not require an account, payment or microphone.</p>
      <p>Some voice calls use your browser’s speech service. You can disable speech here. The game includes fast camera motion, flashes and engine sounds. You can skip the camera sequences or mute audio.</p><div id="credits"></div></article>
@@ -121,7 +121,7 @@
 
 <aside id="live" hidden><button id="cam" title="Camera (C)">Camera</button><button id="skip">Skip formation</button><button id="pause">Pause</button></aside>
 <div id="touch" hidden><div><button data-drive="left" aria-label="Steer left">◀</button><button data-drive="right" aria-label="Steer right">▶</button></div><div><button data-drive="down" class="shift">−</button><button data-drive="up" class="shift">+</button><button data-drive="brake">Brake</button><button data-drive="gas">Gas</button></div></div>
-<dialog id="cinema" aria-label="Vértice 4309 cinematic trailer"><button id="exitFilm" aria-label="Close trailer">×</button><video id="raceFilm" controls playsinline preload="none" aria-label="Vértice 4309 at Interlagos, cinematic gameplay trailer"></video></dialog>
-<dialog id="panel"><div class="caption banner"><i></i> VÉRTICE 4309</div><h2 id="heading"></h2><p id="detail"></p><div id="actions"></div></dialog>
+
+<dialog id="panel"><div class="caption banner"><i></i> AELLA 4309</div><h2 id="heading"></h2><p id="detail"></p><div id="actions"></div></dialog>
 <noscript>JavaScript is required to run the simulator.</noscript>
 </body></html>

@@ -1,6 +1,6 @@
 'use strict'
 const $=id=>document.getElementById(id),world=$('world'),hud=$('hud'),ctx=hud.getContext('2d'),panel=$('panel'),sound=new Motors()
-const cfg={weather:0,time:3,difficulty:1,laps:1,assist:0,tyre:4,formation:0,team:0,seat:0,response:1,dead:8,quality:0,driver:'Driver'}
+const cfg={weather:1,time:2,difficulty:1,laps:1,assist:0,tyre:1,formation:0,team:0,seat:0,response:1,dead:8,quality:1,driver:'Driver'}
 let game=null,phase='intro',mode=0,keys={},held={},loaded=false,muted=false,overlay=true,metric=true,telemetry=false,previous=0,carry=0,fps=60,padBefore=[],visual=null,requestStart=false
 let compact=matchMedia('(pointer:coarse)').matches,radio='',speech=true
 // Keep the caption verbatim, but read timing and positions as a commentator would.
@@ -71,9 +71,9 @@ const rows=[
 ]
 const raceDefaults={...cfg}
 try{
- let f=JSON.parse(localStorage.getItem('vertice4309.web')||'{}')
+ let f=JSON.parse(localStorage.getItem('aella4309.web')||localStorage.getItem('vertice4309.web')||'{}')
  // Migrate the old setup once. Keep the chosen seat, race distance and input preferences.
- if(f.setupVersion!==2)for(const key of ['weather','time','tyre','quality'])delete f[key]
+ if(f.setupVersion!==3)for(const key of ['weather','time','tyre','quality'])delete f[key]
  if(f.line===false)cfg.line=false
   if(Number.isInteger(f.seat)&&roster[f.seat])cfg.seat=f.seat
   muted=f.muted===true;speech=f.speech!==false
@@ -95,7 +95,7 @@ function compound(){
  e.value=cfg.tyre
 }
 compound()
-const help='Impact monitor    Green, yellow, orange and red show increasing severity. The outlined area took the hit. Δv is the impact change in velocity. The g estimate assumes 100 ms. Pause to see every part.\n\nW / S or up / down     Accelerate and brake\nHold brake at rest for reverse. Throttle stops reverse and selects first.\nL    Toggle racing line (green route, amber lift, red brake)\nA / D or left / right     Steer\nQ / E    Shift down and up in Expert\nSpace    ERS boost     ·     R    Overtake\nF    Active aero     ·     [ ]    Brake bias\n1 / 2 / 3    Differential, energy mode, pit tyre\nP    Request or cancel a pit stop. Tyre life counts down to zero. Choose the next compound with 3. Pit assist drives from entry to exit. Repairs take extra time.\n     ·     Backspace    Recover (+5s)\nC    Camera     ·     H    HUD     ·     U    Speed units\nM    Sound     ·     T    Telemetry     ·     Esc    Pause\nEnter    Skip formation     ·     Tab    Dashboard\n\nGamepad    Steer with the left stick and drive with the triggers. Bumpers shift, B boosts, Y changes aero, X requests a stop and Start pauses.\n\nTouch    Rotate to landscape and use the on-screen pedals. Hold Gas in Guided mode to follow the racing line.'
+const help='Impact monitor    Green, yellow, orange and red show increasing severity. The outlined area took the hit. Δv is the impact change in velocity. The g estimate assumes 100 ms. Pause to see every part.\n\nW / S or up / down     Accelerate and brake\nHold brake at rest for reverse. Throttle stops reverse and selects first.\nL    Toggle racing line (green route, amber lift, red brake)\nA / D or left / right     Steer\nQ / E    Shift down and up in Expert\nSpace    ERS boost     ·     R    Overtake\nX    Active aero     ·     [ ]    Brake bias\n1 / 2 / 3    Differential, energy mode, pit tyre\nP    Request or cancel a pit stop. Tyre life counts down to zero. Choose the next compound with 3. Pit assist ends at the white pit-exit line. Repairs take extra time.\n     ·     Backspace    Recover (+5s)\nF    Enter / exit fullscreen\nC    Camera     ·     B    Hold for rear view     ·     H    HUD     ·     U    Speed units\nM    Sound     ·     T    Telemetry     ·     Esc    Pause\nEnter    Skip formation     ·     Tab    Dashboard\n\nGamepad    Steer with the left stick and drive with the triggers. Bumpers shift, B boosts, Y changes aero, X requests a stop and Start pauses.\n\nTouch    Rotate to landscape and use the on-screen pedals. Hold Gas in Guided mode to follow the racing line.'
 function dialog(title,msg,actions){
  $('heading').textContent=title;$('detail').textContent=msg;$('actions').replaceChildren()
  actions.forEach(([title,act])=>{let b=document.createElement('button');b.textContent=title;b.onclick=()=>{panel.close();act()};$('actions').append(b)})
@@ -109,7 +109,27 @@ function toggleSound(){
  if(muted){sound.mute();raceVoice.stop()}else if(game)sound.init()
  persistSetup()
 }
-async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('status').textContent='Use your browser’s fullscreen control.'}}
+let fullscreenBusy=false
+async function full(){
+ if(fullscreenBusy)return
+ fullscreenBusy=true
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()
+ }catch{$('status').textContent='Fullscreen unavailable in this browser.'}
+ finally{fullscreenBusy=false}
+}
+document.addEventListener('fullscreenchange',async()=>{
+ try{
+  if(document.fullscreenElement)await navigator.keyboard?.lock?.(['Escape'])
+  else navigator.keyboard?.unlock?.()
+ }catch{} // Some browsers reserve Escape even in fullscreen.
+})
+window.addEventListener('keydown',e=>{
+ if(e.code!=='KeyF'||e.ctrlKey||e.metaKey||e.altKey||e.target.isContentEditable||e.target.matches?.('input,textarea'))return
+ e.preventDefault();e.stopImmediatePropagation()
+ if(!e.repeat)full()
+},true)
 document.querySelector('.full').onclick=full;document.querySelector('.sound').onclick=toggleSound
 $('setup').onsubmit=e=>{e.preventDefault();if(!muted)sound.init();begin()}
 $('jump').onclick=skipSequence
@@ -141,11 +161,12 @@ function pause(){
  dialog('Session paused',cfg.driver+'  /  '+teams[cfg.team]+'  ·  P'+game.pos+'  ·  Lap '+game.lap+' of '+cfg.laps+report(game),actions)
 }
 function resume(){phase='play';previous=performance.now();if(!muted)sound.init()}
-const cmd={KeyQ:'down',KeyE:'up',ShiftLeft:'up',ControlLeft:'down',KeyF:'aero',KeyR:'attack',KeyP:'pit',Digit1:'diff',Digit2:'map',Digit3:'tyre',Backspace:'rescue',BracketLeft:'left',BracketRight:'right',Enter:'go'}
+const cmd={KeyQ:'down',KeyE:'up',ShiftLeft:'up',ControlLeft:'down',KeyX:'aero',KeyR:'attack',KeyP:'pit',Digit1:'diff',Digit2:'map',Digit3:'tyre',Backspace:'rescue',BracketLeft:'left',BracketRight:'right',Enter:'go'}
 window.addEventListener('keydown',e=>{
- if(panel.open||$('cinema').open||$('headshot')?.open||$('trackDetail')?.open||$('driverGrid')?.open||e.target===$('watch'))return
+ if(panel.open||$('headshot')?.open||$('trackDetail')?.open||$('driverGrid')?.open)return
  const c=e.code
  if(['arrival','spectate','departure'].includes(phase)){
+  if(c==='KeyB'&&phase==='spectate')keys.KeyB=true
   if(c==='KeyM'&&!e.repeat)toggleSound()
   if(['Escape','Enter','Space'].includes(c)&&!e.repeat){e.preventDefault();skipSequence()}
   if(phase==='spectate'&&['ArrowLeft','ArrowRight'].includes(c)&&!e.repeat)watchNext(c==='ArrowLeft'?-1:1)
@@ -190,6 +211,7 @@ function controls(r){
   for(let [i,k] of [[0,r.phase==='race'?'attack':'go'],[2,'pit'],[3,'aero'],[4,'down'],[5,'up']])if(hit(i))r.command(k)
   if(hit(8))mode=(mode+1)%4;if(hit(9))pause();padBefore=pressed
  }
+ r.lookBack=!!keys.KeyB
  Object.assign(r.keys,{steer:a,gas,brake,boost})
 }
 function timeText(seconds){let ms=Math.floor(seconds*1000);return [Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(ms%1000).padStart(3,'0')}
@@ -299,14 +321,14 @@ function raceOverlay(r,W,H){
   let sub=r.pitRequested?'Auto entry in '+distance+' m':tyres[r.tyre]+'   ·   '+life+'%'
   if(b){
    line=b.stage+'   /   '+(r.stop?b.time.toFixed(2)+' s':r.serviced?r.lastStop.toFixed(2)+' s':b.limit+' km/h')
-   sub=r.stop?teams[cfg.team]+'   ·   '+tyres[b.fresh]:r.serviced?'Auto exit   ·   '+Math.max(0,Math.round(512-local(p.s)))+' m':teams[cfg.team]+'   ·   Box in '+Math.max(0,Math.round(r.boxAt-local(p.s)))+' m'
+   sub=r.stop?teams[cfg.team]+'   ·   '+tyres[b.fresh]:r.serviced?'Control in '+Math.max(0,Math.ceil(pitLayout.exit-local(p.s)))+' m':teams[cfg.team]+'   ·   Box in '+Math.max(0,Math.round(r.boxAt-local(p.s)))+' m'
   }
   setText($('pitTitle'),line);setText($('pitInfo'),sub)
  }
  if(!overlay)return
  if(lastTower>r.elapsed||r.elapsed-lastTower>.116||r.elapsed<.11){
   lastTower=r.elapsed
-  let entries=[...r.cars].sort((a,b)=>b.s-a.s),here=entries.indexOf(p)
+  let entries=[...r.cars].sort((a,b)=>a.finished&&b.finished?a.finished-b.finished:a.finished?-1:b.finished?1:b.s-a.s),here=entries.indexOf(p)
   let limit=H<370?3:H<500||W<670?5:H>=660&&W>980?22:9
   let start=clamp(here-Math.floor(limit/2),0,entries.length-limit)
   $('timing').classList.toggle('all',limit===22)
@@ -319,8 +341,9 @@ function raceOverlay(r,W,H){
    const [num,bar,name,gap]=el.children
    setText(num,j+1);bar.style.background=palette[tm]
    setText(name,driverCodes[seat(a.id,cfg.team)])
-   const delta=(entries[0].s-a.s)/Math.max(26,entries[0].v)
-   setText(gap,mine&&r.pit?'PIT':!j?'LEADER':entries[0].s-a.s>=4309?'+'+Math.floor((entries[0].s-a.s)/4309)+' LAP':'+'+delta.toFixed(1))
+   const leader=entries[0], distance=(leader.finished?cfg.laps*4309:leader.s)-a.s
+   const delta=distance/Math.max(26,leader.finished?a.v:leader.v)
+   setText(gap,a.finished?'FIN':(mine?r.pit:a.pitState)?'PIT':!j?'LEADER':distance>=4309?'+'+Math.floor(distance/4309)+' LAP':'+'+delta.toFixed(1))
   }
  }
  setText($('lapNo'),r.lap+' / '+cfg.laps)
@@ -364,7 +387,7 @@ function hudPass(r){
   text('Tyres   '+r.tires.map(t=>Math.round(t.temp)+'°').join('    '),w-385,285)}
  for(let a of r.cars){
   let dx=a.d-p.d,dist=local(a.s-p.s)
-  if(a===p||a.finished||dist< -6||dist>2.5||Math.abs(dx)>4.5||Math.abs(dx)<.55)continue
+  if(a===p||a.retired||dist< -6||dist>2.5||Math.abs(dx)>4.5||Math.abs(dx)<.55)continue
   text(dx>0?'‹':'›',w*(dx>0?.21:.79),h*.52,64,Math.abs(dx)<2.65?red:yellow,'center')
  }
  ctx.restore()
@@ -390,16 +413,6 @@ world.addEventListener('webglcontextrestored',async()=>{
  }
 })
 // Opening sequence. All motion is sampled from the circuit. It has no connection to the player's race or profile.
-const cinema=$('cinema'),reel=$('raceFilm')
-$('watch').onclick=()=>{
- cinema.showModal()
- if(!reel.hasAttribute('src'))reel.src=raceAsset('trailer.mp4')+(typeof offlineParts==='undefined'?'?apex=62':'')
- reel.currentTime=0;reel.muted=muted
- reel.play().catch(()=>{})
-}
-$('exitFilm').onclick=()=>cinema.close()
-cinema.onclose=()=>{reel.pause();$('watch').focus()}
-cinema.addEventListener('click',e=>{if(e.target===cinema)cinema.close()})
 const opening=$('opening'),promptStart=$('op-start')
 let introRace=null,startedAt=null,heldStart='',introPad=false,changing=false
 const flags=[...opening.querySelectorAll('.op-flag i')]
@@ -417,19 +430,19 @@ function unlockIntro(event){
 }
 for(const name of ['pointerdown','touchend','keydown','click'])window.addEventListener(name,unlockIntro,{capture:true,passive:true})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)engines()})
-// A separate, gapless edit of the new circuit capture. The start action
+// Loop the racing shots before the trailer credits. The start action
 // only depends on game readiness. Video playback can fail independently.
 const openingMovie=$('openingMovie')
-const introShots=[[2,48],[4,59],[5,52],[7,60],[9.5,47],[11,71],[13,43],[15,54],[17,53],[19.5,43],[20.5,58]]
+const introShots=[[2,48],[3,52],[4,58],[6,6],[8,60],[10.5,47],[12,39],[14.5,43],[16,71],[18,49],[20,43],[22,54],[24,52],[26.25,28],[27,0],[28,0],[29.5,0],[31,22],[33,53],[34,43],[36.5,58],[38,39],[40,59]]
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 function playOpening(){
  if(phase!=='intro'||changing||document.hidden||reduced.matches){openingMovie.pause();return}
  openingMovie.play().catch(()=>{})
 }
 openingMovie.muted=true
-openingMovie.poster=raceAsset('opening.jpg')
+openingMovie.poster=raceAsset('opening.jpg')+(typeof offlineParts==='undefined'?'?aella=1':'')
 opening.style.backgroundImage='url("'+openingMovie.poster+'")'
-openingMovie.src=raceAsset('opening.mp4')
+openingMovie.src=raceAsset('trailer.mp4')+(typeof offlineParts==='undefined'?'?aella=2':'')
 reduced.addEventListener?.('change',playOpening)
 openingMovie.addEventListener('error',()=>openingMovie.hidden=true)
 document.addEventListener('visibilitychange',playOpening)
@@ -443,14 +456,15 @@ function openingFrame(now){
   world.hidden=true;playOpening();engines()
  }
  const elapsed=Math.max(0,(now-startedAt)/1000)
+ if(openingMovie.currentTime>=39.98&&!openingMovie.seeking)openingMovie.currentTime=0
  const sec=openingMovie.currentTime||0,shot=introShots.findIndex(([end])=>sec<end)
  const r=introRace,speed=introShots[Math.max(0,shot)][1]
- r.elapsed=elapsed;r.p.v=speed;r.gas=.95;r.crowd=.25;r.turbo=.85;r.gear=speed<48?4:speed<57?5:speed<68?6:7
- r.rpm=speed*3.6/[0,123,159,195,231,263,290,318,355][r.gear]*13450
+ r.elapsed=elapsed;r.p.v=speed;r.gas=speed?.95:0;r.crowd=.25;r.turbo=.85;r.gear=speed<48?4:speed<57?5:speed<68?6:7
+ r.rpm=speed===0?3900:speed*3.6/[0,123,159,195,231,263,290,318,355][r.gear]*13450
  if(!muted&&sound.ctx?.state==='running')sound.update(r,cfg.team,5)
  const vel=String(Math.round(speed*3.6))
  if($('op-velocity').textContent!==vel)$('op-velocity').textContent=vel
- for(let i=0;i<4;i++)flags[i].classList.toggle('on',i===Math.floor(sec*4/20.5))
+ for(let i=0;i<4;i++)flags[i].classList.toggle('on',i===Math.floor(sec*4/40))
  if(elapsed>=.85&&!opening.classList.contains('ready')){
   promptStart.disabled=false;opening.classList.add('ready')
  }

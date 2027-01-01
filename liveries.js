@@ -22,7 +22,7 @@ const circuitPartners=[
  [15,'KORZA',0xffeda1],[27,'BRAVIQ',0xbf123b],
  [28,'VETRIA AIR',0x50286c],[29,'Novatrax',0x132032],
  [30,'CAIARA',0x006752],[31,'STRATO 7',0x13418a],
- [5,'VÉRTICE 4309',0x232938]
+ [5,'AELLA 4309',0x232938]
 ]
 const gridLacquers=gridTeams.map(t=>t.colors.map(hex=>parseInt(hex.slice(1),16)))
 const gridInk=t=>[3,6].includes(t)?0x101925:0xf7f9ff
@@ -143,7 +143,7 @@ function gridAtlas(image){
     c.fillText(txt,0,(size.actualBoundingBoxAscent-size.actualBoundingBoxDescent)*.5)
     c.restore()
  }
- for(let [i,s] of ['SÃO PAULO','INTERLAGOS','BRASIL','GRAND PRIX','VELOCIDADE','VÉRTICE 4309','PIT LANE','43','50','100','150'].entries())if(i!==5)word(i,s,true)
+ for(let [i,s] of ['SÃO PAULO','INTERLAGOS','BRASIL','GRAND PRIX','VELOCIDADE','AELLA 4309','PIT LANE','43','50','100','150'].entries())if(i!==5)word(i,s,true)
  circuitPartners.forEach(([row,brand],i)=>word(row,brand,i%3!==2,1+i%4))
  gridTeams.forEach((team,t)=>{
    word(16+t,team.name.toUpperCase(),t%3!==1)

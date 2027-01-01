@@ -483,10 +483,13 @@ class FinishPass{
 function serviceCrew(view,r,t,shadowsOnly=false){
  const b=r.pitRun
  if(!r.pit||!b||Math.abs(local(r.p.s)-r.boxAt)>46)return
- const anchor=road(r.boxAt,14.1),key='crew'+t+'_',dist=r.boxAt-local(r.p.s)
+ const anchor=road(r.boxAt,pitLayout.stall),key='crew'+t+'_',dist=r.boxAt-local(r.p.s)
  const progress=x=>{x=clamp(x);return x*x*(3-2*x)}
  const contacts=[]
- const time=b.serviceTime||0,open=progress((5-Math.abs(dist))/4),clear=b.total?progress((b.time-b.total+.46)/.42):0
+ const time=b.serviceTime||0,open=progress((3.1-Math.abs(dist))/2.8)
+ const clear=b.total?progress((b.time-b.total+.57)/.49):0
+ // Mechanics stand outside the wing sweep until the car is straight.
+ const wait=1-progress((3.8-Math.abs(dist))/3.65),stepBack=Math.max(wait,clear)
  function crew(x,z,angle,crouch,reach,tool=false){
   const knee=.39+crouch*.82,k=.38*Math.cos(knee)+.446*Math.cos(knee*.91)+.013
   const hips=mul(anchor,move(x,k,z),ry(angle))
@@ -508,21 +511,28 @@ function serviceCrew(view,r,t,shadowsOnly=false){
   const side=i%2?1:-1,front=i<2,z=front?1.853:-1.547,X=front?.81:.7625
   const gun=progress((time-.09)/.18)-progress((time-.32)/.16)+progress((time-1.43)/.14)-progress((time-1.84)/.19)
   const reach=clamp(gun+.32*open)*(1-clear)
-  crew(side*(2.08-.42*reach+.22*clear),z+.04,side*1.571,.84+.15*reach,reach,true)
+  crew(side*(2.08-.42*reach+.22*stepBack),z+.04,side*1.571,.84+.15*reach,reach,true)
   const a=progress((time-.48)/.56),h=progress((time-.86)/.55)
-  crew(side*(1.54+.57*a+.33*clear),z-.77-.27*a,side*2.26,.84-.25*a,open*(1-a))
-  crew(side*(2.03-.44*h+.49*clear),z+.82+.36*(1-h),side*.82,.7+.2*h,.84*h*(1-clear))
+  crew(side*(1.59+.50*a+.31*clear+.62*wait*(1-clear)),z-.77-.27*a,side*2.26,.84-.25*a,open*(1-a))
+  crew(side*(2.03-.44*h+.49*clear+.2*wait*(1-clear)),z+.82+.36*(1-h),side*.82,.7+.2*h,.84*h*(1-clear))
   const drawTyre=(compound,offset,along,height,tilt)=>view.draw('tyre'+(+!front)+compound+'0',mul(anchor,move(side*(X+offset),.355+height,z+along),ry(side*tilt),rx(tilt*2)))
   if(time>.33)drawTyre(b.old,.72*swing+.29*a,-1.21*a,b.lift+.095*swing,.69*a)
   if(!b.fitted)drawTyre(b.fresh,.72*(1-seat)+.18*(1-h),1.19*(1-h),b.lift+.105*(1-seat),-.42*(1-h))
  }
  for(let sign of [-1,1]){
-  const front=sign>0,enter=front?1:progress((time+.01)/.23),away=front?clear:1-enter
-  let jack=mul(anchor,move(away*1.41,0,sign*((front?2.84:2.42)+.31*away)),ry(front?-.51*away:Math.PI))
+  const front=sign>0,enter=front?1:progress((time+.01)/.25),away=front?clear:1-enter
+  // Pull both jacks towards the garage, clear of arriving and departing wings.
+  let jack=mul(anchor,move(-away*1.96,0,sign*((front?2.84:2.42)+.31*away)),ry(front?.46*away:Math.PI-.5*away))
   view.draw('jack',jack)
-  crew(1.5*away,sign*((front?3.93:3.49)+away*.12),front?0:Math.PI,.28+.38*open,.5+.34*open)
+  crew(-2.05*away,sign*((front?3.93:3.49)+away*.12),front?0:Math.PI,.28+.38*open,.5+.34*open)
  }
- if(b.repair>0)for(let side of [-1,1])crew(side*(1.55+.44*clear),2.93,side*1.3,.8,open*(1-clear)*(.84+.12*Math.sin(time*15)),true)
+ if(b.repair>0){
+  const work=progress((b.time-b.change+.25)/.37)*(1-clear)
+  for(const side of [-1,1]){
+   crew(side*(2.27-.88*work),3.10,side*1.3,.62+.26*work,work*(.84+.12*Math.sin(time*15)),true)
+   if(b.time>b.change-.12)crew(side*(2.22-.87*work),-3.05,side*1.83,.55+.32*work,work*(.78+.17*Math.cos(time*13)),true)
+  }
+ }
  if(contacts.length){
   const g=view.g
   g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE);g.depthMask(false)

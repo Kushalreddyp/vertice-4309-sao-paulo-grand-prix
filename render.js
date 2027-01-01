@@ -596,6 +596,7 @@ void main(){
      }
      float beam=.5+.5*cos(along*.17453);
      addLight+=night*c*.085*pow(beam,5.);
+     if(T.x>9.65&&T.x<16.78&&abs(along-${pitLayout.exit.toFixed(1)})<.22)c=mix(c,vec3(.95,.95,.93),.93);
      float pitShade=1.-smoothstep(215.,287.,min(along,4309.-along));
      oc*=1.-.23*pitShade*smoothstep(1.,7.,abs(T.x))*(1.-night);
    }
@@ -1047,6 +1048,37 @@ void main(){
 
 // Material legend for the meter-wide ribbons in circuit.bin.
 // Classify only scenery in the packed world. Vehicle and road positions stay intact.
+// Extend the service apron on the garage side only. Reproject the packed
+// vertices onto this straight, keeping the divider and racing line fixed.
+function widenPits(vertices,ids){
+ const track=sim.track,seen=new Uint8Array(assets.vertices)
+ for(let j=0;j<assets.meta.world[1];j++){
+  const i=ids[j],k=i*6
+  if(seen[i])continue
+  seen[i]=1
+  const x=vertices[k],y=vertices[k+1],z=vertices[k+2]
+  if(z< -315||z>80||x< -61||x>48||y<23||y>75)continue
+  let s=Math.round(z*1.03)
+  for(let n=0;n<4;n++){
+   const p=12*((4309+s)%4309),a=track[p+4]
+   s+=Math.round((x-track[p])*Math.sin(a)+(z-track[p+2])*Math.cos(a))
+  }
+  if(s<=-297||s>=72)continue
+  const p=12*((4309+s)%4309),sin=Math.sin(track[p+4]),cos=Math.cos(track[p+4])
+  const dx=x-track[p],dz=z-track[p+2],d=-dx*cos+dz*sin
+  if(d<=12.96||d>=59)continue
+  // Stretch the concrete below the separating paint. Never stretch the cars.
+  const lateral=clamp((d-12.96)/.028)*clamp((59-d)/15)
+  const width=apronWidth(s+dx*sin+dz*cos)*lateral
+  vertices[k]-=cos*width;vertices[k+1]+=track[p+7]*width;vertices[k+2]+=sin*width
+ }
+}
+function serviceCamera(b,rear=false){
+ const m=road(b.box,pitLayout.stall),fraction=b.time/Math.max(2,b.total)
+ const back=rear||b.serviceTime>1.08
+ return {eye:point(m,back?3.35:3.12,back?2.22:1.8+fraction*.54,back?-5.95+fraction*.58:6.05-fraction*.66),
+         aim:point(m,0,.52,back?-.66:.38),fov:1.025}
+}
 function surfaceTags(buffer,ids){
  const b=new Uint8Array(buffer),f=new Float32Array(buffer)
  const initial=new Uint8Array(assets.vertices)
@@ -1393,7 +1425,7 @@ class SkyVolume {
   const d=this.device=await adapter.requestDevice()
   d.lost.then(e=>this.fallback(e))
   d.addEventListener('uncapturederror',e=>this.fallback(e.error))
-  const module=d.createShaderModule({label:'Vértice / cloud integration',code:`
+  const module=d.createShaderModule({label:'Aella / cloud integration',code:`
    struct View { sun: vec4f, conditions: vec4f }
    @group(0) @binding(0) var<uniform> v: View;
    @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
@@ -1633,6 +1665,7 @@ class Circuit {
   // Each section includes scenery and run-off on both sides of the asphalt.
   // Bounds in world space keep neighbouring legs of the circuit in view.
   const vertices=new Float32Array(buffer,0,offset/4),ids=new Uint32Array(buffer,offset)
+  widenPits(vertices,ids)
   paintGrid(buffer,ids)
   surfaceTags(buffer,ids)
   let end=0
@@ -1829,7 +1862,7 @@ class Circuit {
    g.drawElements(g.TRIANGLES,n,g.UNSIGNED_INT,i*4)
   }
   this.verge.draw(this,p.s,5)
-  if(this.currentRace?.pitRun?.time>0)serviceCrew(this,this.currentRace,cfg.team,true)
+  for(const stop of this.activeCrews)if(stop.pitRun.time>0)serviceCrew(this,stop,stop.team,true)
   for(let a of cars)if(local(a.s-p.s)<71)a===p?this.draw('car'+seat(p.id,cfg.team),a.mat):this.draw('lod'+teamOf(a.id,cfg.team),a.mat)
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,this.depthTexture);g.activeTexture(g.TEXTURE1)
  }
@@ -1865,7 +1898,8 @@ class Circuit {
  render(r,cfg,mode){
   const g=this.g,u=this.u,p=r.p,s=p.s,t=cfg.team,q=sample(s),team=cfg.team
   const wx=this.weather.update(r,cfg),rain=wx.rain,headState=wx.head
-  const pitCam=r.pitRun&&Math.abs(local(s)-r.boxAt)<2.45
+  const focusStop=p.pitState||r.pitRun
+  const pitCam=focusStop&&Math.abs(local(s)-focusStop.box)<2.45
   if(pitCam&&!r.lens?.film)mode=4
   this.serviceView=!!pitCam;this.currentRace=r
   if(mode!==5&&cfg.quality===1&&typeof fps==='number'&&r.phase==='race'){
@@ -1915,7 +1949,7 @@ class Circuit {
     }
     g.uniform4fv(u['towers[0]'],towers)
   }
-  const vehicle=road(p.s,p.d,r.z+(r.pitRun?.lift||0),p.theta,r.pitch,r.roll)
+  const vehicle=road(p.s,p.d,r.z+(focusStop?.lift||0),p.theta,r.pitch,r.roll)
   this.roadSurface(r)
   g.uniform4f(u.env,wx.wet,rain,r.elapsed,cfg.time)
   g.uniform4f(u.daylight,wx.noon,wx.sun,wx.night,wx.morning)
@@ -1940,22 +1974,41 @@ class Circuit {
   g.uniform1i(u.sceneHDR,+(this.fx.hdr&&this.fx.active))
   this.updateProbe(wx,r.elapsed)
   g.uniform1i(u.passMode,3)
-  let cars=r.cars.filter(a=>a===p||(!a.finished&&local(a.s-s)>(mode===5?-200:r.gear<0&&mode===3?-167:-14)&&local(a.s-s)<300)).sort((a,b)=>Math.abs(local(a.s-s))-Math.abs(local(b.s-s)))
+  const lookBack=!!r.lookBack&&mode!==5&&!pitCam
+  let cars=r.cars.filter(a=>a===p||(!a.retired&&(r.lens?.aerial||local(a.s-s)>(mode===5?-200:lookBack||r.gear<0&&mode===3?-167:pitCam?-75:-14)&&local(a.s-s)<300))).sort((a,b)=>Math.abs(local(a.s-s))-Math.abs(local(b.s-s)))
   // At the fixed lens the tail of the field becomes the foreground.
   // Give the nearest cars full bodywork, tyres and contact shadows.
+  // Bind the same wheel guns, jacks and tyre handoff to every visible stall.
+  // A stacked teammate never spawns another crew in the same garage.
   const focus=s
+  this.activeCrews=[]
+  for(const car of r.cars){
+   const b=car===p?focusStop:car.pitState
+   if(!b||car.retired||Math.abs(local(car.s-b.box))>46||Math.abs(local(b.box-focus))>[82,65,49][cfg.quality])continue
+   const stop={p:car,pit:true,pitRun:b,boxAt:b.box,team:teamOf(car.id,t),elapsed:r.elapsed}
+   const n=this.activeCrews.findIndex(o=>o.boxAt===b.box)
+   if(n<0)this.activeCrews.push(stop)
+   else if(Math.abs(local(car.s-b.box))<Math.abs(local(this.activeCrews[n].p.s-b.box)))this.activeCrews[n]=stop
+  }
   const fp=new Float32Array(24)
-  cars.forEach((a,i)=>{a.mat=a===p?vehicle:road(a.s,a.d,0,a.theta);if(i<6)fp.set([a.mat[12],a.mat[14],a.mat[8],a.mat[10]],i*4)})
+  cars.forEach((a,i)=>{a.mat=a===p?vehicle:road(a.s,a.d,a.pitState?.lift||0,a.theta);if(i<6)fp.set([a.mat[12],a.mat[14],a.mat[8],a.mat[10]],i*4)})
   g.uniform4fv(u['footprint[0]'],fp)
   g.uniform1fv(u['carHeight[0]'],Float32Array.from({length:6},(_,i)=>cars[i]?.mat[13]??0))
-  if((this.frame++%3===0||r.gear<0||this.lastCamera!==0)&&mode===0){
+  if((this.frame++%3===0||r.gear<0||this.lastCamera!==0||this.activeCrews.length)&&mode===0&&!lookBack){
     g.bindTexture(g.TEXTURE_2D,this.blank);g.bindFramebuffer(g.FRAMEBUFFER,this.fb);g.viewport(0,0,384,108)
     g.clearColor(.42,.53,.69,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
     let pos=point(road(s-2.38,p.d,1.12))
     let rearVP=camera(pos,point(road(s-30,p.d,1.07)),[0,1,0],384/108,.65)
     g.uniform3fv(u.eye,pos);g.uniformMatrix4fv(u.vp,false,rearVP)
     this.inCar=false;g.uniform1i(u.sceneHDR,0);this.sky(1);g.uniform1i(u.passMode,3);this.track(s,true,rearVP)
-    for(let a of r.cars){let d=local(a.s-s);if(a!==p&&d< -2&&d> -118)this.draw('lod'+teamOf(a.id,t),road(a.s,a.d,0,a.theta))}
+    for(const a of r.cars){
+     const d=local(a.s-s)
+     if(a===p||a.retired||d>=-2||d<=-118)continue
+     const b=a.pitState,m=road(a.s,a.d,b?.lift||0,a.theta)
+     if(b?.changing)this.draw('car'+seat(a.id,t),m,teamOf(a.id,t))
+     else this.draw('lod'+teamOf(a.id,t),m)
+    }
+    for(const stop of this.activeCrews)if(local(stop.boxAt-s)<1)serviceCrew(this,stop,stop.team,true)
     this.fx.precipitation(rearVP,pos,wx,r.elapsed,2,384,108,[p.v*Math.sin(q.a),0,p.v*Math.cos(q.a)])
     g.useProgram(this.program);g.bindFramebuffer(g.FRAMEBUFFER,null)
   }
@@ -1968,9 +2021,10 @@ class Circuit {
   if(mode===5){
    eye=r.lens.eye;target=r.lens.aim;fov=r.lens.fov
   }else if(pitCam){
-   let m=road(r.boxAt,14.1),fraction=r.pitRun.time/Math.max(2,r.pitRun.total)
-   eye=point(m,2.99,1.56+fraction*.61,5.94-fraction*1.23)
-   target=point(m,0,.52,.13);fov=1.02
+   const shot=serviceCamera(focusStop,r.lookBack)
+   eye=shot.eye;target=shot.aim;fov=shot.fov
+  }else if(lookBack){
+   eye=point(vehicle,0,2.22,5.8);target=point(vehicle,0,.92,-3);fov=1.13
   }else if(mode===3){
    const reversing=r.gear<0
    eye=point(road(s+(reversing?7.1:-7.1),p.d,2.77))
@@ -2040,26 +2094,27 @@ class Circuit {
    }
    this.verge.draw(this,s,2)
    for(let a of cars)if((a!==p||mode===3||mode===5)&&local(a.s-s)<80)this.draw('lod'+teamOf(a.id,t),a.mat)
+   for(const stop of this.activeCrews)if(Math.abs(local(stop.boxAt-s))<35)serviceCrew(this,stop,stop.team,true)
    this.sky(4);g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,this.reflectMap)
    g.activeTexture(g.TEXTURE1);g.viewport(0,0,w,h)
   }
   this.fx.begin();g.uniform1i(u.passMode,0);this.track(focus,false)
-  this.spray=[];this.inCar=mode===0
+  this.spray=[];this.inCar=mode===0&&!lookBack
   for(let a of cars){
    let player=a===p,d=local(a.s-s),m=a.mat,j=seat(a.id,t),c=lineUp[j]
 
-   if(!player&&Math.abs(local(a.s-focus))>(mode===5?[59,37,26][cfg.quality]:[65,32,21][cfg.quality])){this.draw('lod'+c,m);continue}
-   if(mode===2&&player)continue
+   if(!player&&!a.pitState?.time&&Math.abs(local(a.s-focus))>(mode===5?[59,37,26][cfg.quality]:[65,32,21][cfg.quality])){this.draw('lod'+c,m);continue}
+   if(mode===2&&player&&!lookBack)continue
    this.hero=player&&cfg.quality!==2||cfg.quality===0&&Math.abs(d)<12
-   this.draw('car'+j,m,c,player?r.front:0,player?r.rear:0)
-   if(!player||mode!==0&&!r.lens?.cockpit)this.draw('head'+c,m)
+   const repair=a.pitState,remaining=repair?.repair?clamp((repair.total-repair.time)/repair.repair):1
+   this.draw('car'+j,m,c,a===r.p&&a.id===21?r.front:(a.serviceDamage||0)*remaining,player?r.rear:0)
+   if(!player||lookBack||mode!==0&&!r.lens?.cockpit)this.draw('head'+c,m)
    for(let i=0;i<4;i++){
     let f=i<2,side=i%2?1:-1,tyre=r.tires[i],rad=f?.3525:.355
-    if(player&&r.pitRun&&r.pitRun.serviceTime>.33&&!r.pitRun.fitted)continue
+    if((player?focusStop:a.pitState)?.changing)continue
     let angle=player?(f?-Math.atan(Math.tan(r.steer)/(1+side*.81*Math.tan(r.steer)/3.4)):0)-tyre.bend:f?-Math.atan(3.4*sample(a.s+3).k)-a.theta*.25:0
     let pressure=player?.68+.32*tyre.pressure/153:1,R=move();R[5]=R[10]=pressure
     let wheel=mul(m,move(side*(f?.81:.7625),rad*pressure-(player?r.z:0),f?1.853:-1.547),ry(angle),rz(side*(f?.048:.026)),rx(a.s/rad%TAU),R)
-    if(!player&&a.pitState?.changing)continue
     const load=clamp(a.v*a.v/9650+(player?Math.abs(r.gy)*.095+.13*Math.abs(r.gx):0))
     g.uniform4f(u.contact,m[4],m[5],m[6],rad*pressure-.008-load*.009)
     wheel[13]-=.008+load*.009
@@ -2069,7 +2124,7 @@ class Circuit {
    this.hero=false
   }
   this.wheel=mul(vehicle,move(0,.781,.456),rx(.205),rz(clamp(r.steer*5.7,-2.52,2.52)))
-  if(mode!==2&&!r.lens?.aerial&&!r.lens?.broadcast){
+  if(!lookBack&&mode!==2&&!r.lens?.aerial&&!r.lens?.broadcast){
    renderModel(this,'wheel','wheel'+t,this.wheel,t,seat(p.id,t))
    if(this.meshes?.wheel)this.draw('gloves'+t,this.wheel)
    for(let side of [-1,1]){
@@ -2102,7 +2157,7 @@ class Circuit {
       this.draw('spark',m)
     }
   }
-  serviceCrew(this,r,t)
+  for(const stop of this.activeCrews)serviceCrew(this,stop,stop.team)
   this.sky(1)
   g.activeTexture(g.TEXTURE10);g.bindTexture(g.TEXTURE_2D,this.fx.targets[1].tex);g.activeTexture(g.TEXTURE1)
   this.fx.end(this,cars,r,cfg,mode,eye)

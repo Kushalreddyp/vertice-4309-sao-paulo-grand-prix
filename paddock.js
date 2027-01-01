@@ -6,7 +6,7 @@ function portrait(i,style=''){
  return '<img class="photo '+style+'" src="'+portraits[i]+'" alt="'+d.name+'">'
 }
 function persistSetup(){
- try{localStorage.setItem('vertice4309.web',JSON.stringify({...cfg,speech,muted,setupVersion:2}))}catch{}
+ try{localStorage.setItem('aella4309.web',JSON.stringify({...cfg,speech,muted,setupVersion:3}))}catch{}
 }
 const marked=(n,active)=>n.setAttribute('aria-pressed',String(!!active))
 function rememberDriver(i){
@@ -125,18 +125,18 @@ function guidePage(){
  ['W ↑','Accelerate','Hold in Guided mode for steering and braking help.'],
  ['S ↓','Brake / reverse','Hold at rest to reverse. Accelerate to drive forward again.'],
  ['A ←','Steer left'],['D →','Steer right'],['Q Ctrl','Shift down','Expert mode'],['E Shift','Shift up','Expert mode'],
- ['Space','Battery boost','Hold to deploy stored energy.'],['R','Overtake','Use when ready after turn 13.'],['F','Active aero'],['[ ]','Brake bias','Adjust the front and rear balance.']]],
+ ['Space','Battery boost','Hold to deploy stored energy.'],['R','Overtake','Use when ready after turn 13.'],['X','Active aero'],['[ ]','Brake bias','Adjust the front and rear balance.']]],
  ['Pit lane & strategy',[
- ['P','Request / cancel a stop','Request before pit entry. Pit assist takes over until the exit.'],['3','Next tyres','Cycle the compound before your stop.'],['1','Differential'],['2','Energy strategy'],['Backspace','Recover car','Adds five seconds.']]],
+ ['P','Request / cancel a stop','Request before pit entry. Control returns at the white pit-exit line. On multi-lap races, rivals and your teammate plan stops around tyre life and weather.'],['3','Next tyres','Cycle the compound before your stop.'],['1','Differential'],['2','Energy strategy'],['Backspace','Recover car','Adds five seconds.']]],
  ['View & session',[
- ['C','Cycle four cameras'],['L','Racing line','Green means go, amber means lift and red means brake.'],['H','Show / hide HUD'],['T','Telemetry'],['U','Speed units'],['M','Sound on / off'],['Esc','Pause / resume','Also skips a cinematic.'],['Enter','Skip the flyover, formation lap or spectating'],['← →','Cycle drivers when spectating'],['Tab','End session','Returns to the dashboard.'],['F1','Show controls']]],
+ ['F','Toggle fullscreen','Press F again to leave fullscreen.'],['C','Cycle four cameras'],['B','Rear view','Hold to look behind or see the rear pit crew during service.'],['L','Racing line','Green means go, amber means lift and red means brake.'],['H','Show / hide HUD'],['T','Telemetry'],['U','Speed units'],['M','Sound on / off'],['Esc','Pause / resume','Also skips a cinematic.'],['Enter','Skip the flyover, formation lap or spectating'],['← →','Cycle drivers when spectating'],['Tab','End session','Returns to the dashboard.'],['F1','Show controls']]],
  ['Gamepad',[
  ['LS','Steer'],['RT LT','Throttle / brake'],['LB RB','Shift down / up'],['A','Skip formation / overtake'],['B','Battery boost'],['X','Pit stop'],['Y','Active aero'],['View','Camera'],['Start','Pause']]],
  ['Touch',[
  ['◀ ▶','Steer left / right'],['Gas Brake','Pedals','Hold Gas in Guided mode. Hold Brake at rest to reverse.'],['− +','Shift down / up'],['Pit','Request service','Select the tyre button to change compound.'],['Camera Pause','View and session'],['Skip','Skip formation or cutscene']]]
  ]
  const glyphs=['M18 3A15 15 0 1 1 17.9 3ZM3 16H33M18 16V33M8 9H28','M8 32V5H22V32M5 32H25M11 9H19V16H11ZM22 14Q29 14 28 23T33 23V11L29 6','M3 9H10L13 5H23L26 9H33V30H3ZM25 19A7 7 0 1 1 11 19 7 7 0 0 1 25 19Z','M9 8H27Q33 10 34 26Q32 34 23 24H13Q4 34 2 26Q3 10 9 8ZM8 16H16M12 12V20M23 17H25M27 14H29','M11 31L4 19Q3 15 9 17L13 20V5Q15 1 18 5V15L23 13L31 17V26L27 33Z']
- $('guides').innerHTML='<article class="paper briefing"><h3>Race objective</h3><p>Complete the selected laps around Interlagos. Beat 21 opponents on total time after penalties. After the aerial view, choose Race again to replay or Continue to return to the dashboard.</p><h3>Device requirements</h3><p>Use a modern browser with JavaScript, hardware acceleration and WebGL 2. WebGPU is optional. Drive with a keyboard, a standard gamepad or a touchscreen in landscape. Load the game online first or save an offline copy in Settings.</p><button class="go" data-route="play">Race setup →</button></article>'+
+ $('guides').innerHTML='<article class="paper briefing"><h3>Race objective</h3><p>Complete the selected laps around Interlagos. Beat 21 opponents on total time after penalties. After the aerial view, select Next for the team standings, then Race again or Continue.</p><h3>Device requirements</h3><p>Use a modern browser with JavaScript, hardware acceleration and WebGL 2. WebGPU is optional. Drive with a keyboard, a standard gamepad or a touchscreen in landscape. Load the game online first or save an offline copy in Settings.</p><button class="go" data-route="play">Race setup →</button></article>'+
  groups.map(([title,list],j)=>'<article class="paper"><h3><svg width="28" height="28" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="'+glyphs[j]+'"/></svg>'+title+'</h3>'+list.map(([key,label,tip])=>'<div class="command"><div>'+key.split(' ').map(x=>'<kbd>'+x+'</kbd>').join('')+'</div><span>'+label+(tip?'<small>'+tip+'</small>':'')+'</span></div>').join('')+'</article>').join('')
 }
 

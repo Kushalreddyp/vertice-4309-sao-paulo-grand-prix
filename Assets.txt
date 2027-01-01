@@ -1,4 +1,4 @@
-Vértice 4309
+Aella 4309
 Circuit surface and sky lighting use Poly Haven CC0 assets.
 Asphalt 02    https://polyhaven.com/a/asphalt_02
 Cloud Layers    https://polyhaven.com/a/cloud_layers
@@ -9,5 +9,5 @@ Grass Ground by Charlotte Baglioni    https://polyhaven.com/a/grass_ground
 Bark Brown 02 by Rob Tuytel    https://polyhaven.com/a/bark_brown_02
 Brown Mud 02 by Rob Tuytel    https://polyhaven.com/a/brown_mud_02
 
-Opening and trailer footage captured in the Vértice 4309 web renderer.
-Pujari Venkata Sai Kushal Reddy · Vértice Racing Studio
+Opening and trailer footage captured in the Aella 4309 web renderer.
+Pujari Venkata Sai Kushal Reddy · Aella Racing Studio
