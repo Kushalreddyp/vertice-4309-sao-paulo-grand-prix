@@ -1,6 +1,6 @@
 # Aella 4309 · São Paulo Grand Prix
 
-[Play on GitHub Pages](https://kushalreddyp.github.io/vertice-4309-sao-paulo-grand-prix/) · [Play on the main site](https://aella-4309-sao-paulo-grand-prix.leftcurl256.chatgpt.site/) · [Watch the 1440p trailer](https://kushalreddyp.github.io/vertice-4309-sao-paulo-grand-prix/1440p/)
+[Play on GitHub Pages](https://kushalreddyp.github.io/aella-4309-sao-paulo-grand-prix/) · [Play on the main site](https://aella-4309-sao-paulo-grand-prix.leftcurl256.chatgpt.site/) · [Download the game ZIP](https://github.com/Kushalreddyp/aella-4309-sao-paulo-grand-prix/archive/refs/heads/main.zip) · [Watch the 1440p trailer](https://kushalreddyp.github.io/aella-4309-sao-paulo-grand-prix/1440p/)
 
 ![Aella 4309 at Interlagos](aella-4309_og_wide.png)
 
