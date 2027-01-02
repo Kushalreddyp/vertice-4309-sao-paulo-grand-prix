@@ -69,6 +69,8 @@ return n/17});
 g.forEach((t,n)=>t.line=e[n])}function ee(e){let t=o(e);
 return 13.5*r(Math.min((t+500)/200,(530-t)/230))}function O(e,t){let n=o(e);
 return t>0&&n>-510&&n<540?Math.max(D(e).w+3,ee(e)+4)+apronWidth(n):D(e).w+(Math.abs(n)<270?3:9+r(-t*D(e).k*1800,0,17))}function k(e,t){return Math.abs(o(e))<290?3:Math.abs(D(e).k)>.009?1:Math.abs(D(e).k)>.003?0:2}
+// Crossfall is fixed for the 12 water cells in each 5 m strip.
+const rainBias=Float64Array.from({length:862},(_,k)=>r(Math.abs(g[k*5].k)*30)*.25)
 let A=[`Soft`,`Medium`,`Hard`,`Intermediate`,`Full wet`];
 function j(e){let t=Math.floor(Math.max(e,0)*1e3);
 return ("0"+Math.floor(t/6e4)).slice(-2)+`:`+("0"+Math.floor(t/1e3)%60).slice(-2)+`.`+("00"+t%1e3).slice(-3)}
@@ -197,20 +199,39 @@ this.raining=e||!this.refreshWater?rain:i(this.raining,rain,.086)
 this.air=[18,29,25,24,28-this.raining*10,21][t]+[0,2,-2,-5][this.cfg.time]
 this.wind=2+Math.sin(n/11)*1.5;this.road=Math.max(this.air,[20,46,35+4*Math.sin(n/19),32,40-18*this.raining,26][t]+[0,5,-4,-12][this.cfg.time]*(1-.64*this.raining))
 this.limit=this.raining>.25||this.wet>.5?60:80
-if(e)this.water.fill(base);
-else for(let e=0;
-e<this.water.length;
-e++){let t=Math.floor(e/12)*5,n=r(Math.abs(D(t).k)*30)*.25,i=this.water[e];
-let state=r(i+.1*(this.raining*.036*(1+n-i)-.003*(1-this.raining)*r(this.road/30,.4,1.6)-.001*i))
-this.water[e]=this.refreshWater?state+.044*(base-state):state}
+if(e){
+ this.water.fill(base)
+ this.drySurface=base===0
+}else if(!this.drySurface||this.raining!==0||this.refreshWater){
+ // Tyres can only remove water. Skip the sweep once all cells are empty.
+ const water=this.water,wetting=this.raining*.036,drying=.003*(1-this.raining)*r(this.road/30,.4,1.6)
+ let dry=true
+ for(let row=0;row<rainBias.length;row++){
+  const bias=1+rainBias[row],end=(row+1)*12
+  for(let j=end-12;j<end;j++){
+   const film=water[j],next=r(film+.1*(wetting*(bias-film)-drying-.001*film))
+   water[j]=this.refreshWater?next+.044*(base-next):next
+   if(water[j]!==0)dry=false
+  }
+ }
+ this.drySurface=dry
+}
 if(this.refreshWater&&(this.refreshWater+=1)>105)this.refreshWater=0
 this.wet=this.water[this.cell(this.p.s,this.p.d)]}
 cell(e,t){return Math.floor(a(e)/5)*12+r(Math.floor(6+t*.68),0,11)}
-speedPlan(){let t=this.baseGrip=F(this.tyre,this.wet)*.89,r=87;
-for(let i=2*e-1;
-i>=0;
-i--){let a=D(i),o=Math.abs(a.k);
-r=Math.min(91,Math.sqrt(t*n/Math.max(.001,o-t*.00175)),Math.sqrt(r*r+2*t*(8+.00135*r*r))),this.limits[i%e]=r}}
+speedPlan(){
+ const grip=F(this.tyre,this.wet)*.89
+ if(this.baseGrip===grip&&this.planReady)return
+ this.baseGrip=grip
+ this.planReady=true
+ let speed=87
+ // Carry the braking envelope across the finish line before writing lap limits.
+ for(let lap=0;lap<2;lap++)for(let i=e-1;i>=0;i--){
+  const curve=Math.abs(g[i].k)
+  speed=Math.min(91,Math.sqrt(grip*n/Math.max(.001,curve-grip*.00175)),Math.sqrt(speed*speed+2*grip*(8+.00135*speed*speed)))
+  if(lap)this.limits[i]=speed
+ }
+}
 setPhase(e){this.phase=e,this.timer=0,this.lights=0}
 resetGrid(){this.cars.forEach((e,t)=>Object.assign(e,H(e.id,t),{tyre:e.tyre,temp:e.temp})),this.lat=this.rate=this.gear=this.steer=this.roll=this.pitch=this.vz=this.z=0,this.stick=this.pedal=this.pedalB=this.kick=0,this.ers=3.68,this.tires.forEach(e=>e.omega=0),this.pos=this.cfg.grid,this.setPhase(`lights`),this.release=4.4+this.rand()*2.8,this.say(`Settle in. Wait for lights out.`,3.9)}
 command(e){if(this.pit)return;if(this.phase==="dnf"||this.phase==="finish")return;if(e===`go`){this.phase===`grid`&&this.cfg.formation?(this.setPhase(`rollingLights`),this.release=4.5,this.say(`Formation lap. Hold position and warm the tyres.`)):[`grid`,`rollingLights`,`formation`].includes(this.phase)&&this.resetGrid();
@@ -651,7 +672,9 @@ function planRivals(u,formation){
   // Reserve overlap space through the apex, including the other driver's drift.
   for(var j=0;j<cars.length;j++){
    var b=cars[j];if(b===c||b.finished||b.d>9.7)continue;
-   var dx=o(b.s-c.s),dy=b.d-c.d;
+   var dx=b.s-c.s,dy=b.d-c.d;
+   if((dx< -36||dx>156)&&Math.abs(dx)<2154.5&&c.passId!==b.id)continue;
+   dx=o(dx);
    if(c.passId===b.id&&dx< -8.2){c.passId=-1;c.passUntil=0;}
    if(dx< -35||dx>155)continue;
    var closing=speed-b.v,eta=dx-closing*.58;
@@ -705,7 +728,8 @@ function planRivals(u,formation){
   var emergency=0;
   for(var j=0;j<cars.length;j++){
    var b=cars[j];if(b===c||b.finished||b.d>9.7)continue;
-   var dx=o(b.s-c.s);if(dx<=0||dx>175)continue;
+   var dx=b.s-c.s;if((dx< -1||dx>176)&&Math.abs(dx)<2154.5)continue;
+   dx=o(dx);if(dx<=0||dx>175)continue;
    var gap=Math.abs(b.d-c.d),yd=b.d+r(b.vd||0,-4.2,4.2)*.41-projected;
    var queue=box&&(b.box||b.pitState||b===p&&u.pit)&&entry< -415;
    if(!queue&&gap>space-.11&&Math.abs(yd)>space-.08&&yd*(b.d-c.d)>0)continue;
@@ -838,7 +862,7 @@ function advanceTraffic(u,formation){
         var c=cars[i];if(c===u.p||!c.rolling||c.finished)continue;
         for(var k=i+1;k<cars.length;k++){
             var b=cars[k];if(b===u.p||!b.rolling||b.finished)continue;
-            var x=b.s-c.s;if(Math.abs(x)>6)x=o(x);
+            var x=b.s-c.s;if(Math.abs(x)>2154.5)x=o(x);
             if(Math.abs(x)>=4.96)continue;
             var y=b.d-c.d;if(Math.abs(y)>=1.88)continue;
             var longPen=4.96-Math.abs(x),sidePen=1.88-Math.abs(y);
@@ -894,7 +918,9 @@ function resolveContacts(u){
     }
     for(var ic=0;ic<22;ic++){
         other=u.cars[ic];if(other===car||other.finished)continue;
-        var ds=o(other.s-car.s),dd=other.d-car.d;
+        var ds=other.s-car.s,dd=other.d-car.d;
+        if(Math.abs(ds)>6&&Math.abs(ds)<2154.5)continue;
+        ds=o(ds);
         if(Math.abs(ds)>5.7||Math.abs(dd)>2.08+2.8*(Math.abs(Math.sin(car.theta))+Math.abs(other.theta)))continue;
         body=body||oriented(car);
         var forward=(u.gear<0?-1:1)*car.v*Math.cos(car.theta)-u.lat*Math.sin(car.theta),opp=oriented(other),best=0,score=-1,nx=0,ny=0,A1,B1;

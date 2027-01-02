@@ -144,6 +144,7 @@ function begin(){
  $('order').hidden=true;closeFilm();raceVoice.stop();sound.mute()
  if(!muted)sound.init()
  cfg.driver=roster[cfg.seat].name;persistSetup();raceVoice.warm()
+ visual.budget.reset();fps=60
  const grid=1+Math.floor(Math.random()*22)
  sim.reset(cfg.weather,cfg.time,grid,cfg.laps,cfg.assist,cfg.tyre,cfg.formation,cfg.response,cfg.team,cfg.difficulty)
  game=sim.race();game.kick=0;mode=0;overlay=true;radio='';phase='arrival';keys={};held={}
@@ -304,16 +305,22 @@ const setText=(el,value)=>{value=String(value);if(el.textContent!==value)el.text
 $('boxNow').onclick=()=>{if(phase==='play')game.command('pit');$('boxNow').blur()}
 $('compound').onclick=()=>{if(phase==='play')game.command('tyre');$('compound').blur()}
 let lastTower=-1
+const showWhen=(el,visible)=>{if(el.hidden===!!visible)el.hidden=!visible}
+function updateGauge(id,length){
+ const node=$(id),dashes=length+' 500'
+ if(node.getAttribute('stroke-dasharray')!==dashes)node.setAttribute('stroke-dasharray',dashes)
+}
 function raceOverlay(r,W,H){
  let p=r.p
- $('broadcast').hidden=!overlay
+ showWhen($('broadcast'),overlay)
  let b=r.pitRun,life=Math.ceil(100*(1-Math.max(...r.tires.map(t=>t.wear)))),warning=life<=38||r.tires.some(t=>t.leak)
  const service=$('service'),team=palette[cfg.team]
- service.hidden=r.phase!=='race'||(!overlay&&!r.pit&&!warning&&!r.pitRequested)
+ showWhen(service,r.phase==='race'&&(overlay||r.pit||warning||r.pitRequested))
  if(!service.hidden){
-  service.className=r.pit?'auto':r.pitRequested?'committed':warning?'caution':''
+  const state=r.pit?'auto':r.pitRequested?'committed':warning?'caution':''
+  if(service.className!==state)service.className=state
   service.style.setProperty('--team',team);service.style.setProperty('--compound',['#ff425a','#ffe652','#fff','#16d884','#328bfe'][r.next])
-  $('compound').hidden=$('boxNow').hidden=!!r.pit
+  showWhen($('compound'),!r.pit);showWhen($('boxNow'),!r.pit)
   setText($('compound'),'NEXT  ·  '+tyres[r.next].toUpperCase())
   setText($('boxNow'),r.pitRequested?'CANCEL PIT':'PIT STOP')
   const distance=Math.round((3805-p.s%4309+4309)%4309)
@@ -347,9 +354,9 @@ function raceOverlay(r,W,H){
   }
  }
  setText($('lapNo'),r.lap+' / '+cfg.laps)
- $('flag').hidden=r.yellow<=0&&r.phase!=='formation';setText($('flag'),r.phase==='formation'?'FORMATION':'YELLOW FLAG')
+ showWhen($('flag'),r.yellow>0||r.phase==='formation');setText($('flag'),r.phase==='formation'?'FORMATION':'YELLOW FLAG')
  const msg=sim.radio()
- $('engineer').hidden=!msg||r.phase==='lights'||r.phase==='rollingLights'
+ showWhen($('engineer'),msg&&r.phase!=='lights'&&r.phase!=='rollingLights')
  if(msg){
   $('engineer').style.setProperty('--team',team)
   setText($('radioLabel'),r.castUntil>r.elapsed?'COMMENTARY':'TEAM RADIO')
@@ -358,16 +365,22 @@ function raceOverlay(r,W,H){
  }
  setText($('kph'),Math.round(p.v*(metric?3.6:2.23694)));setText($('units'),metric?'KM/H':'MPH')
  setText($('gear'),r.gear<0?'R':r.gear||'N');setText($('revNo'),Math.round(r.rpm)+' RPM')
- $('tach').setAttribute('stroke-dasharray',Math.round(371*clamp(r.rpm/13500))+' 500')
- $('braking').setAttribute('stroke-dasharray',Math.round(162*clamp(r.brake))+' 500')
- $('throttle').setAttribute('stroke-dasharray',Math.round(162*clamp(r.gas))+' 500')
+ updateGauge('tach',Math.round(371*clamp(r.rpm/13500)))
+ updateGauge('braking',Math.round(162*clamp(r.brake)))
+ updateGauge('throttle',Math.round(162*clamp(r.gas)))
 }
+let lastPaintRace,lastPaintTime=-1,lastPaintKey=''
 function hudPass(r){
+ // Speed, revs, input gauges and warnings still follow each displayed frame.
+ // The large transparent overlay only contains the slower status elements.
+ const key=[innerWidth,innerHeight,devicePixelRatio,overlay,telemetry,metric,r.phase,r.lights,r.event,r.bannerTime>0].join('/')
+ raceOverlay(r,innerWidth,innerHeight)
+ if(lastPaintRace===r&&key===lastPaintKey&&r.elapsed>=lastPaintTime&&r.elapsed-lastPaintTime<.032)return
+ lastPaintRace=r;lastPaintKey=key;lastPaintTime=r.elapsed
  let ratio=Math.min(2.5,Math.max(devicePixelRatio||1,1.5),4096/Math.max(innerWidth,innerHeight)),W=innerWidth,H=innerHeight
  if(hud.width!==Math.round(W*ratio)||hud.height!==Math.round(H*ratio)){hud.width=Math.round(W*ratio);hud.height=Math.round(H*ratio)}
  ctx.setTransform(hud.width/W,0,0,hud.height/H,0,0);ctx.clearRect(0,0,W,H)
  let p=r.p,small=W<800||H<540,s=Math.max(.54,Math.min(H/830,W/1530,1.5)),w=W/s,h=H/s
- raceOverlay(r,W,H)
  if(!overlay&&!r.strike)return
  if(!overlay){ctx.save();ctx.scale(s,s);carMonitor(r,18,h-(compact?190:22)-181,Math.min(1,w*.49/363));ctx.restore();return}
  ctx.save();ctx.scale(s,s)
@@ -381,7 +394,7 @@ function hudPass(r){
   text('GRID DRAW    P'+r.cfg.grid+'   /   '+(r.phase==='rollingLights'?'FORMATION START':'WAIT FOR LIGHTS OUT'),center,top+71,16,white,'center',false,316)
  }
  if(r.bannerTime>0&&!r.pit&&!r.pitRequested&&!small){box(w*.5-198,25,396,42);text(r.banner,w*.5,46,18,white,'center',false,376)}
- if(telemetry){box(w-405,181,383,126);text((visual.volume.enabled?'WEBGPU + GL   ':'WEBGL 2      ')+Math.round(fps)+' FPS     '+world.width+' × '+world.height,w-385,201,16,blue)
+ if(telemetry){box(w-405,181,383,126);text((visual.volume.enabled?'WEBGPU + GL   ':'WEBGL 2      ')+Math.round(fps)+' FPS   '+(visual.fx.active?visual.fx.w:world.width)+' × '+(visual.fx.active?visual.fx.h:world.height)+'   '+Math.round(visual.autoScale*100)+'%',w-385,201,16,blue,'left',false,346)
   text('Water '+Math.round(r.wet*100)+'%    Track '+Math.round(r.road)+'°    '+r.gy.toFixed(2)+' G',w-385,232)
   text('Fuel '+r.fuel.toFixed(1)+' kg    ERS '+r.ers.toFixed(2)+' MJ',w-385,259)
   text('Tyres   '+r.tires.map(t=>Math.round(t.temp)+'°').join('    '),w-385,285)}
@@ -511,11 +524,15 @@ function frame(now){
   if(!document.hidden)try{sequenceStep(dt/1000)}catch(e){console.error(e);skipSequence()}
  }else if(phase==='play'){
   try{
-   fps+=.05*(1000/Math.max(4,dt)-fps);controls(game)
+   if(dt>=2){
+    fps=1000/(1000/fps*.94+dt*.06)
+    if(!cfg.record&&!cfg.native&&['lights','race','formation'].includes(game.phase))visual.budget.sample(dt,cfg.quality)
+   }
+   controls(game)
    if(phase==='play'){
     carry+=dt
     while(carry>=2){game.step();carry-=2}
-    $('skip').hidden=!['rollingLights','formation'].includes(game.phase)
+    showWhen($('skip'),game.phase==='rollingLights'||game.phase==='formation')
     visual.render(game,cfg,mode);hudPass(game)
     if(!muted)sound.update(game,cfg.team,mode)
     const line=sim.radio()

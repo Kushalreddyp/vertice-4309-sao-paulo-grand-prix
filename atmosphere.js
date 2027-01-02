@@ -128,8 +128,8 @@ void main(){
  // Restrict refraction to the heated layer along the road and keep foreground silhouettes sharp.
  float heat=lens.z*smoothstep(44.,107.,depth)*(1.-smoothstep(370.,820.,depth));
  heat*=1.-smoothstep(.067,.215,abs(p.y));
- float turbulence=sin(267.*uv.x+state.x*12.+sin(74.*uv.y)*5.)+.52*sin(171.*uv.x-state.x*17.+872.*uv.y);
  if(heat>.001){
+   float turbulence=sin(267.*uv.x+state.x*12.+sin(74.*uv.y)*5.)+.52*sin(171.*uv.x-state.x*17.+872.*uv.y);
    vec2 air=uv+vec2(0.,heat*.00159*turbulence);
    if(rangeAt(air)>38.)uv=air;
  }
@@ -162,7 +162,8 @@ void main(){
    rgb=mix(rgb,ao*sum/weight,speed*.94);
  }
  vec2 dd=vec2(1.35)/vec2(textureSize(glare,0));
- vec3 b=texture(glare,uv).rgb*2.;
+ vec4 glowSample=texture(glare,uv);
+ vec3 b=glowSample.rgb*2.;
  b+=texture(glare,uv+dd).rgb+texture(glare,uv-dd).rgb;
  b+=texture(glare,uv+vec2(dd.x,-dd.y)).rgb+texture(glare,uv-vec2(dd.x,-dd.y)).rgb;
  rgb+=b*(.165+.178*lens.x+.042*lens.y)*(1.-openingPass*.41);
@@ -180,14 +181,7 @@ void main(){
    float r=length(delta);
 
    if(lens.y>.02&&dot(delta,delta)<.75){
-     float rays=0.;
-     float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-     for(int i=0;i<14;i++){
-       float t=(float(i)+jitter)*.067;
-       vec2 sampleUV=mix(uv,sunPos,t);
-       float opening=step(.999999,texture(linearDepth,sampleUV).r);
-       rays+=opening*texture(colorMap,sampleUV).r*(1.-.47*t);
-     }
+     float rays=glowSample.a*16.;
      rgb+=vec3(1.,.66,.315)*solarDisc.z*lens.y*rays*.024*exp(-length(delta)*3.6);
    }
    vec3 warm=mix(vec3(1.,.93,.78),vec3(1.,.57,.29),lens.y);
@@ -236,11 +230,24 @@ void main(){
 }`
 const bloomFS=`#version 300 es
 precision highp float;
-uniform sampler2D colorMap;in vec2 st;out vec4 frag;
+uniform sampler2D colorMap;
+uniform highp sampler2D linearDepth;
+uniform vec3 sunRays;
+in vec2 st;out vec4 frag;
 vec3 emission(vec2 at){vec4 c=texture(colorMap,at);return min(c.rgb,vec3(1.5))*c.a;}
 void main(){
  vec2 p=1./vec2(textureSize(colorMap,0));
- frag=vec4((emission(st-p)+emission(st+p)+emission(st+vec2(p.x,-p.y))+emission(st+vec2(-p.x,p.y)))*.25,1.);
+ float rays=0.;
+ if(sunRays.z>0.){
+   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+   for(int i=0;i<14;i++){
+     float t=(float(i)+jitter)*.067;
+     vec2 q=mix(st,sunRays.xy,t);
+     float opening=step(.999999,texture(linearDepth,q).r);
+     rays+=opening*texture(colorMap,q).r*(1.-.47*t);
+   }
+ }
+ frag=vec4((emission(st-p)+emission(st+p)+emission(st+vec2(p.x,-p.y))+emission(st+vec2(-p.x,p.y)))*.25,rays/16.);
 }`
 const mistVS=`#version 300 es
 uniform mat4 vp;uniform vec4 plume;uniform mat4 car;
@@ -341,6 +348,18 @@ class FinishPass{
   this.g=g;this.lens=makeProgram(g,quadVS,lensFS);this.bloom=makeProgram(g,quadVS,bloomFS)
   this.spray=makeProgram(g,mistVS,mistFS)
   this.rain=makeProgram(g,rainVS,rainFS)
+  // Uniform locations and sampler assignments live as long as the program.
+  const locations=(p,names,bindings={})=>{
+   const loc={}
+   g.useProgram(p)
+   for(const name of names.split(' '))loc[name]=g.getUniformLocation(p,name)
+   for(const [name,unit] of Object.entries(bindings))g.uniform1i(g.getUniformLocation(p,name),unit)
+   return loc
+  }
+  this.rainU=locations(this.rain,'vp cameraPos travel storm frame tier')
+  this.sprayU=locations(this.spray,'vp night car plume')
+  this.bloomU=locations(this.bloom,'sunRays',{colorMap:5,linearDepth:15})
+  this.lensU=locations(this.lens,'openingPass temporal reprojection exposureMotion flow solarDisc state lens',{colorMap:5,glare:10,linearDepth:15,history:1})
   this.history=g.createTexture()
   this.resolve=g.createTexture()
   this.temporalFB=g.createFramebuffer()
@@ -350,15 +369,16 @@ class FinishPass{
  }
  resize(w,h,tier){
   if(this.w===w&&this.h===h&&tier===this.quality&&this.outW===this.g.drawingBufferWidth&&this.outH===this.g.drawingBufferHeight)return
+  const allocateOutput=this.outW!==this.g.drawingBufferWidth||this.outH!==this.g.drawingBufferHeight||this.quality!==tier
   this.outW=this.g.drawingBufferWidth;this.outH=this.g.drawingBufferHeight
   this.quality=tier
   this.hdr=tier!==2&&this.canHDR
   this.oldVP=null
   this.w=w;this.h=h;this.active=true;const g=this.g
   g.activeTexture(g.TEXTURE1)
-  for(const tex of [this.history,this.resolve]){
+  if(allocateOutput)for(const tex of [this.history,this.resolve]){
     g.bindTexture(g.TEXTURE_2D,tex)
-    g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,this.outW,this.outH,0,g.RGBA,g.UNSIGNED_BYTE,null)
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,tier===2?1:this.outW,tier===2?1:this.outH,0,g.RGBA,g.UNSIGNED_BYTE,null)
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
     for(let k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE)
   }
@@ -397,12 +417,12 @@ class FinishPass{
   const density=[1,.58,.36][quality],amount=Math.sqrt(clamp(wx.rain))
   g.useProgram(p);g.enable(g.DEPTH_TEST);g.depthMask(false)
   g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE)
-  g.uniformMatrix4fv(g.getUniformLocation(p,'vp'),false,vp)
-  g.uniform3fv(g.getUniformLocation(p,'cameraPos'),eye)
-  g.uniform3fv(g.getUniformLocation(p,'travel'),travel)
-  g.uniform4f(g.getUniformLocation(p,'storm'),clock,wx.rain,wx.drift,wx.night)
-  g.uniform2f(g.getUniformLocation(p,'frame'),w,h)
-  g.uniform1f(g.getUniformLocation(p,'tier'),(.5+.5*amount)/Math.sqrt(density))
+  g.uniformMatrix4fv(this.rainU.vp,false,vp)
+  g.uniform3fv(this.rainU.cameraPos,eye)
+  g.uniform3fv(this.rainU.travel,travel)
+  g.uniform4f(this.rainU.storm,clock,wx.rain,wx.drift,wx.night)
+  g.uniform2f(this.rainU.frame,w,h)
+  g.uniform1f(this.rainU.tier,(.5+.5*amount)/Math.sqrt(density))
   g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,Math.ceil(37500*density*amount))
   g.disable(g.BLEND);g.depthMask(true)
  }
@@ -411,12 +431,12 @@ class FinishPass{
   if(wx.wet>.075){
    const s=this.spray;g.useProgram(s)
    g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE);g.depthMask(false)
-   g.uniformMatrix4fv(g.getUniformLocation(s,'vp'),false,view.vp);g.uniform1f(g.getUniformLocation(s,'night'),wx.night)
+   g.uniformMatrix4fv(this.sprayU.vp,false,view.vp);g.uniform1f(this.sprayU.night,wx.night)
    for(let a of cars){
     if(a.v<3||a===r.p&&mode<3||Math.abs(local(a.s-r.p.s))>105)continue
     const strength=clamp(a.v/36)*r.water[r.cell(a.s,a.d)]*(a===r.p?.81:1.08)
-    g.uniformMatrix4fv(g.getUniformLocation(s,'car'),false,a.mat)
-    g.uniform4f(g.getUniformLocation(s,'plume'),r.elapsed+a.id*12.9,strength,a.v,this.h)
+    g.uniformMatrix4fv(this.sprayU.car,false,a.mat)
+    g.uniform4f(this.sprayU.plume,r.elapsed+a.id*12.9,strength,a.v,this.h)
     g.drawArrays(g.POINTS,0,Math.ceil([388,254,145][cfg.quality]*Math.sqrt(strength)))
    }
    g.disable(g.BLEND);g.depthMask(true)
@@ -431,17 +451,22 @@ class FinishPass{
   if(!this.active){g.useProgram(view.program);return}
   g.disable(g.DEPTH_TEST)
   g.activeTexture(g.TEXTURE5);g.bindTexture(g.TEXTURE_2D,this.targets[0].tex);g.activeTexture(g.TEXTURE1)
+  // Share the bloom pass with the wide, low-frequency light shafts.
+  const vp=view.vp,L=wx.light,at=i=>vp[i]*L[0]+vp[i+4]*L[1]+vp[i+8]*L[2]
+  const facing=at(3),sx=.5+.5*at(0)/Math.max(.001,facing),sy=.5+.5*at(1)/Math.max(.001,facing)
+  const edge=clamp(Math.min(sx,sy,1-sx,1-sy)*24)
+  const light=(1-wx.night)*(1-wx.rain)*(1-wx.cloud*.9)*clamp(facing*3)
   let glow=this.targets[1];g.bindFramebuffer(g.FRAMEBUFFER,glow.fb);g.viewport(0,0,glow.w,glow.h)
-  g.useProgram(this.bloom);g.uniform1i(g.getUniformLocation(this.bloom,'colorMap'),5);g.drawArrays(g.TRIANGLES,0,3)
+  g.useProgram(this.bloom)
+  g.uniform3f(this.bloomU.sunRays,sx,sy,wx.sun*light*edge)
+  g.drawArrays(g.TRIANGLES,0,3)
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.outW,this.outH)
   if(cfg.quality!==2){
    g.bindFramebuffer(g.FRAMEBUFFER,this.temporalFB)
    g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,this.resolve,0)
   }
   let f=this.lens;g.useProgram(f)
-  g.uniform1i(g.getUniformLocation(f,'colorMap'),5);g.uniform1i(g.getUniformLocation(f,'glare'),10)
-  g.uniform1i(g.getUniformLocation(f,'linearDepth'),15)
-  g.uniform1f(g.getUniformLocation(f,'openingPass'),mode===5?1:0)
+  g.uniform1f(this.lensU.openingPass,mode===5?1:0)
   if(this.race!==r){this.oldVP=null;this.race=r;this.waterTime=0;this.lastWetTime=r.elapsed}
   const dt=r.elapsed-this.lastWetTime
   // The pit camera (4) and opening film (5) always use a sharp frame.
@@ -449,25 +474,19 @@ class FinishPass{
   const continuous=this.oldVP&&this.oldMode===mode&&dt>0&&dt<.21&&
    Math.hypot(...sub(eye,this.oldEye))<Math.max(2,dt*125)&&dot(this.oldForward,[view.vp[3],view.vp[7],view.vp[11]])>.94
   g.bindTexture(g.TEXTURE_2D,this.history)
-  g.uniform1i(g.getUniformLocation(f,'history'),1)
-  g.uniform2f(g.getUniformLocation(f,'temporal'),continuous&&cfg.quality!==2?.71:0,+this.hdr)
+  g.uniform2f(this.lensU.temporal,continuous&&cfg.quality!==2?.71:0,+this.hdr)
   const reproj=continuous?previousProjection(view.vp,eye,this.oldVP):move()
-  g.uniformMatrix4fv(g.getUniformLocation(f,'reprojection'),false,reproj)
-  g.uniform2f(g.getUniformLocation(f,'exposureMotion'),continuous&&raceMotion?Math.min(.7,.0065/dt):0,mode===3?10.6:3.4)
+  g.uniformMatrix4fv(this.lensU.reprojection,false,reproj)
+  g.uniform2f(this.lensU.exposureMotion,continuous&&raceMotion?Math.min(.7,.0065/dt):0,mode===3?10.6:3.4)
   this.oldVP=view.vp.slice();this.oldEye=eye.slice();this.oldMode=mode
   this.oldForward=[view.vp[3],view.vp[7],view.vp[11]]
   const speed=clamp(r.p.v/70,0,1.4)
   this.waterTime+=clamp(r.elapsed-this.lastWetTime,0,.12)*speed*(.81+.19*speed)
-  g.uniform2f(g.getUniformLocation(f,'flow'),this.waterTime,r.p.v)
+  g.uniform2f(this.lensU.flow,this.waterTime,r.p.v)
   this.lastWetTime=r.elapsed
-  // A direction has no translation component. Project it with the actual camera including roll.
-  const vp=view.vp,L=wx.light,at=i=>vp[i]*L[0]+vp[i+4]*L[1]+vp[i+8]*L[2]
-  const facing=at(3),sx=.5+.5*at(0)/Math.max(.001,facing),sy=.5+.5*at(1)/Math.max(.001,facing)
-  const edge=clamp(Math.min(sx,sy,1-sx,1-sy)*24)
-  const light=(1-wx.night)*(1-wx.rain)*(1-wx.cloud*.9)*clamp(facing*3)
-  g.uniform4f(g.getUniformLocation(f,'solarDisc'),sx,sy,light*edge,light*clamp(facing)**2)
-  g.uniform4f(g.getUniformLocation(f,'state'),r.elapsed,mode===0?wx.rain:0,raceMotion?Math.abs(r.p.v):0,cfg.quality===0?2:cfg.quality===1&&(view.autoScale||1)>.79?1:0)
-  g.uniform4f(g.getUniformLocation(f,'lens'),wx.night,wx.sun,(1-clamp(wx.wet*6))*(1-clamp(wx.cloud*1.9))*wx.heat,wx.cloud)
+  g.uniform4f(this.lensU.solarDisc,sx,sy,light*edge,light*clamp(facing)**2)
+  g.uniform4f(this.lensU.state,r.elapsed,mode===0?wx.rain:0,raceMotion?Math.abs(r.p.v):0,cfg.quality===0?2:cfg.quality===1&&(view.autoScale||1)>.79?1:0)
+  g.uniform4f(this.lensU.lens,wx.night,wx.sun,(1-clamp(wx.wet*6))*(1-clamp(wx.cloud*1.9))*wx.heat,wx.cloud)
   g.drawArrays(g.TRIANGLES,0,3)
   if(cfg.quality!==2){
    g.bindFramebuffer(g.DRAW_FRAMEBUFFER,null)
@@ -483,7 +502,7 @@ class FinishPass{
 function serviceCrew(view,r,t,shadowsOnly=false){
  const b=r.pitRun
  if(!r.pit||!b||Math.abs(local(r.p.s)-r.boxAt)>46)return
- const anchor=road(r.boxAt,pitLayout.stall),key='crew'+t+'_',dist=r.boxAt-local(r.p.s)
+ const anchor=r.anchor||road(r.boxAt,pitLayout.stall),key='crew'+t+'_',dist=r.boxAt-local(r.p.s)
  const progress=x=>{x=clamp(x);return x*x*(3-2*x)}
  const contacts=[]
  const time=b.serviceTime||0,open=progress((3.1-Math.abs(dist))/2.8)

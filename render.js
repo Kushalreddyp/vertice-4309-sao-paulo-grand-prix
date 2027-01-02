@@ -139,6 +139,10 @@ float carHit(vec3 p,vec3 ray){
    vec4 fp=footprint[i];if(dot(fp.zw,fp.zw)<.4)break;
    vec2 k=p.xz-fp.xy;
    if(dot(k,k)>484.||dot(k,ray.xz)>2.7)continue;
+   // All five ellipsoids fit inside a sphere with radius 2.8 m.
+   vec3 delta=vec3(k.x,p.y-carHeight[i],k.y);
+   float along=dot(delta,ray);
+   if(dot(delta,delta)-along*along>7.84)continue;
    vec2 f=normalize(fp.zw),r=vec2(f.y,-f.x);
    vec3 q=vec3(dot(k,r),p.y-carHeight[i],dot(k,f));
    vec3 d=vec3(dot(ray.xz,r),ray.y,dot(ray.xz,f));
@@ -495,7 +499,7 @@ void main(){
        n=normalize(n+vec3(.045*chip,0.,.051*gap));
      }else c*=.7-.27*wet;
    }
-   float depression=.54*noise(q*.86)+.3*noise(q*.26)+.16*noise(q*4.1);
+   float depression=wet>0.?(.54*noise(q*.86)+.3*noise(q*.26)+.16*noise(q*4.1)):0.;
    float laneWater=wet;
    if(M==1){
      // Rain drains from the higher side of a bank. Follow the evolving wheel
@@ -1365,13 +1369,9 @@ class Verge {
    }
   }
   for(let [kind,blocks] of Object.entries(rows)){
-    const {buf,count}=meshes[kind],vao=g.createVertexArray()
-    g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,buf)
-    for(let [k,n,o] of [[0,3,0],[1,4,3],[2,2,7],[3,4,9]]){
-     g.enableVertexAttribArray(k);g.vertexAttribPointer(k,n,g.FLOAT,false,52,4*o)
-    }
-    g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array(blocks.flat()),g.STATIC_DRAW)
-    for(let j=5;j<=9;j++){g.enableVertexAttribArray(j);g.vertexAttribDivisor(j,1)}
+    const {buf,count}=meshes[kind],buffer=g.createBuffer()
+    g.bindBuffer(g.ARRAY_BUFFER,buffer)
+    g.bufferData(g.ARRAY_BUFFER,new Float32Array(blocks.flat()),g.STATIC_DRAW)
     let offset=0
     
     const ranges=blocks.map((b,i)=>{
@@ -1382,27 +1382,40 @@ class Verge {
        y0=Math.min(y0,b[k+1]);y1=Math.max(y1,b[k+1])
      }
      const pad=kind==='grove'?18:kind==='bank'?13:4
-     return {from,n:b.length/13,s:Math.min(4308,i*128+64),x:(x1+x0)*.5,z:(z1+z0)*.5,y:(y1+y0)*.5+10,
+     // Per-sector instance pointers never move. Record once instead of
+     // revalidating all five attributes for each mirror, shadow and main pass.
+     const vao=b.length?g.createVertexArray():null
+     if(vao){
+       g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,buf)
+       for(const [k,n,o] of [[0,3,0],[1,4,3],[2,2,7],[3,4,9]]){
+         g.enableVertexAttribArray(k);g.vertexAttribPointer(k,n,g.FLOAT,false,52,4*o)
+       }
+       g.bindBuffer(g.ARRAY_BUFFER,buffer)
+       for(let j=0;j<5;j++){
+         g.enableVertexAttribArray(5+j);g.vertexAttribDivisor(5+j,1)
+         g.vertexAttribPointer(5+j,j===4?1:3,g.FLOAT,false,52,from+j*12)
+       }
+     }
+     return {vao,n:b.length/13,s:Math.min(4308,i*128+64),x:(x1+x0)*.5,z:(z1+z0)*.5,y:(y1+y0)*.5+10,
        dx:(x1-x0)*.5+pad,dy:(y1-y0)*.5+22,dz:(z1-z0)*.5+pad}
     })
-    this.batches.push({vao,kind,count,ranges,buffer:g.getParameter(g.ARRAY_BUFFER_BINDING)})
+    this.batches.push({kind,count,ranges:ranges.filter(r=>r.n)})
   }
   g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,null)
  }
- draw(view,s,pass){
+ draw(view,s,pass,frustum=view.vp){
   if(!this.atlas)return
   const g=this.g,tier=view.tier,reach=[.93,.71,.56][tier]
   g.uniform1i(view.u.instances,1);g.uniform4f(view.u.detail,0,0,0,0)
-  for(let {vao,kind,count,ranges,buffer} of this.batches){
+  for(let {kind,count,ranges} of this.batches){
    const trees=kind==='grove',fine=['fern','turf','rubber'].includes(kind)
    if(pass===5&&!(trees||kind==='rail')||pass!==0&&fine)continue
    let limit=pass===5?78:pass===2?101:pass===3?93:({grove:460,rail:330,bank:322,mast:370,fern:94,turf:83,rubber:57})[kind]*reach
-   g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,buffer)
    for(let r of ranges){
      if(!r.n||Math.abs(local(r.s-s))>limit+67)continue
-     if((pass===0||pass===2)&&!view.inView(r,view.vp))continue
+     if(!view.inView(r,frustum))continue
      const far=trees&&(pass!==0||Math.abs(local(r.s-s))>[126,74,49][tier])
-     for(let j=0;j<5;j++)g.vertexAttribPointer(5+j,j===4?1:3,g.FLOAT,false,52,r.from+j*12)
+     g.bindVertexArray(r.vao)
      g.drawArraysInstanced(g.TRIANGLES,far?36:0,far?12:trees&&tier>0?48:count,r.n)
    }
   }
@@ -1547,7 +1560,7 @@ function buildDrawLists(sections,ids,buffer){
 function detailModel(g,buffer,ids,name){
  const [base,count]=assets.meta[name],v=new Float32Array(buffer),normal=new Int8Array(buffer)
  const src=new DataView(buffer),bytes=new Uint8Array(buffer)
- const pos=new Float32Array(count*6*13)
+ const pos=new Float32Array(count*4*13)
  function half(i){
   let h=src.getUint16(i,true),e=h>>10&31
   return (h&32768?-1:1)*(e?1+(h&1023)/1024:(h&1023)/1024)*2**(e?e-15:-14)
@@ -1637,8 +1650,37 @@ function buildInfield(g){
  g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,null)
  return ()=>{g.bindVertexArray(vao);g.drawElements(g.TRIANGLES,ids.length,g.UNSIGNED_INT,0);g.bindVertexArray(null)}
 }
+// Measure complete frame intervals. Keep the HUD and output history full size.
+class RaceResolution {
+ constructor(){this.reset()}
+ reset(){
+  this.scale=1;this.elapsed=0;this.frames=0;this.fast=0;this.ceiling=1
+ }
+ sample(ms,tier){
+  if(ms<2||ms>100||!Number.isFinite(ms))return
+  this.elapsed+=Math.min(ms,65);this.frames++
+  if(this.elapsed<850||this.frames<12)return
+  const mean=this.elapsed/this.frames
+  this.elapsed=this.frames=0
+  const floor=tier===0?.75:.6875
+  if(mean>19.5){
+   // Respond to sustained load, never to one missed frame.
+   if(this.scale>floor)this.ceiling=this.scale
+   this.scale=Math.max(floor,this.scale-(mean>26?.125:.0625))
+   this.fast=0
+  }else if(mean<17.25&&this.scale<1){
+   this.fast++
+   const wait=this.scale+.0625>=this.ceiling&&mean>14?12:4
+   if(this.fast>=wait){
+    this.scale=Math.min(1,this.scale+.0625);this.fast=0
+    // Once a higher step is stable, do not penalize the entire climb.
+    this.ceiling=1
+   }
+  }else this.fast=0
+ }
+}
 class Circuit {
- constructor(canvas){this.canvas=canvas;this.g=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});this.spray=[];}
+ constructor(canvas){this.canvas=canvas;this.g=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});this.spray=[];this.budget=new RaceResolution()}
  async prepare(){
   const g=this.g;
   if(!g)throw Error("WebGL 2 is unavailable")
@@ -1709,13 +1751,15 @@ class Circuit {
   this.refine=name=>{
    if(!this.high.has(name)){
     // Bounded cache for detailed chassis and shared tyre compounds.
-    if(this.high.size===8){
+    if(this.high.size===10){
      const [key,val]=this.high.entries().next().value
      g.deleteVertexArray(val.vao);g.deleteBuffer(val.buf);this.high.delete(key)
     }
     this.high.set(name,detailModel(g,buffer,ids,name))
    }
-   return this.high.get(name)
+   const mesh=this.high.get(name)
+   if(this.high.size>=10){this.high.delete(name);this.high.set(name,mesh)}
+   return mesh
   }
   await img.decode()
   let u=this.u={}
@@ -1816,6 +1860,11 @@ class Circuit {
   }
   const [i,n]=assets.meta[name];g.drawElements(g.TRIANGLES,n,g.UNSIGNED_INT,i*4)
  }
+ carInView(m,vp){
+  const b=this.carBounds??={dx:3.7,dy:3.7,dz:3.7}
+  b.x=m[12];b.y=m[13];b.z=m[14]
+  return this.inView(b,vp)
+ }
  inView(box,m){
   // Reject only if the entire padded box lies beyond a clip plane.
   for(let row=0;row<3;row++)for(let sign=-1;sign<=1;sign+=2){
@@ -1840,11 +1889,12 @@ class Circuit {
     }
     const d=box.distance||0
     const reach=reverse?42:box.k<0?110:[214,104,76][this.tier]
-    const [start,count]=d>reach*reach?box.far:[box.start,box.count]
-    if(count)g.drawElements(g.TRIANGLES,count,g.UNSIGNED_INT,start*4)
+    const far=d>reach*reach
+    const count=far?box.far[1]:box.count
+    if(count)g.drawElements(g.TRIANGLES,count,g.UNSIGNED_INT,(far?box.far[0]:box.start)*4)
   }
   if(!reverse)this.infield()
-  this.verge.draw(this,s,reverse?3:0)
+  this.verge.draw(this,s,reverse?3:0,m)
  }
  project(m,x=0,y=0,z=0){let a=mul2(this.vp,m),p=point(a,x,y,z),d=a[3]*x+a[7]*y+a[11]*z+a[15];return [(1+p[0]/d)/2,(1-p[1]/d)/2,d]}
  sunPass(p,cars,cfg){
@@ -1857,18 +1907,24 @@ class Circuit {
   g.uniform1i(u.passMode,5);g.activeTexture(g.TEXTURE4);g.bindTexture(g.TEXTURE_2D,this.blank)
   g.bindFramebuffer(g.FRAMEBUFFER,this.depthFB);const pixels=[2048,1280,1024][cfg.quality];g.viewport(0,0,pixels,pixels);g.clear(g.DEPTH_BUFFER_BIT)
   g.uniformMatrix4fv(u.model,false,move());g.uniform4f(u.detail,0,0,0,0)
-  for(let {light:[i,n],k} of this.sections){
-   let d=local(k-p.s);if(k<0||!n||d< -102||d>124)continue
+  for(const section of this.sections){
+   const {k,light:[i,n]}=section
+   let d=local(k-p.s);if(k<0||!n||d< -102||d>124||!this.inView(section,frame))continue
    g.drawElements(g.TRIANGLES,n,g.UNSIGNED_INT,i*4)
   }
-  this.verge.draw(this,p.s,5)
-  for(const stop of this.activeCrews)if(stop.pitRun.time>0)serviceCrew(this,stop,stop.team,true)
-  for(let a of cars)if(local(a.s-p.s)<71)a===p?this.draw('car'+seat(p.id,cfg.team),a.mat):this.draw('lod'+teamOf(a.id,cfg.team),a.mat)
+  this.verge.draw(this,p.s,5,frame)
+  for(const stop of this.activeCrews)if(stop.pitRun.time>0&&this.inView(stop.bounds,frame))serviceCrew(this,stop,stop.team,true)
+  for(let a of cars)if(local(a.s-p.s)<71&&this.carInView(a.mat,frame))a===p?this.draw('car'+seat(p.id,cfg.team),a.mat):this.draw('lod'+teamOf(a.id,cfg.team),a.mat)
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,this.depthTexture);g.activeTexture(g.TEXTURE1)
  }
  roadSurface(r){
   if(this.lastRace===r&&this.updateTick===Math.floor(r.tick/50))return
+  if(this.lastRace===r&&r.drySurface&&this.dryField&&this.lastGrip===r.baseGrip&&this.lastAssist===r.cfg.assist)return
+  this.lastAssist=r.cfg.assist
   const dt=this.lastRace===r?(r.tick-this.hydroTick)/500:-1
+  this.dryField=r.drySurface&&this.lastRace!==r
+  this.lastGrip=r.baseGrip
+  const rise=1-Math.exp(-dt*.7),fall=1-Math.exp(-dt*.18)
   this.hydroTick=r.tick
   this.lastRace=r;this.updateTick=Math.floor(r.tick/50)
   let state=this.depthField,g=this.g
@@ -1881,7 +1937,7 @@ class Circuit {
       let slope=sim.track[k*60+7],runoff=r.water[12*k+low]
       let fill=clamp(film*.77+runoff*.23+slope*(5.5-j)*.34*film+r.raining*.036)
       let level=this.pools[ix]
-      level=dt<0?fill:level+(fill-level)*(1-Math.exp(-dt*(fill>level?.7:.18)))
+      level=dt<0?fill:level+(fill-level)*(fill>level?rise:fall)
       this.pools[ix]=level
       state[i]=Math.round((film*.64+.36*level)*255);state[i+1]=offset;state[i+2]=limit;state[i+3]=next
    }
@@ -1902,14 +1958,6 @@ class Circuit {
   const pitCam=focusStop&&Math.abs(local(s)-focusStop.box)<2.45
   if(pitCam&&!r.lens?.film)mode=4
   this.serviceView=!!pitCam;this.currentRace=r
-  if(mode!==5&&cfg.quality===1&&typeof fps==='number'&&r.phase==='race'){
-   const dt=r.elapsed-(this.lastScaleTime??-3)
-   if(dt>1.85||dt<0){
-    const prior=this.autoScale??1
-    this.autoScale=clamp(prior+(fps<38?-.05:fps>55?.035:0),.8,1)
-    this.lastScaleTime=r.elapsed
-   }
-  }
   // Use the same resolution budget for the drive and the two broadcast cameras.
   // Preserve the canvas aspect ratio on HiDPI and portrait displays.
   const tier=cfg.quality,dpr=window.devicePixelRatio||1
@@ -1923,23 +1971,25 @@ class Circuit {
     w=Math.max(1,Math.round(h*a))
   }
   if(cfg.record){w=cfg.record[0];h=cfg.record[1]}
-  if(g.canvas.width!==w||g.canvas.height!==h){g.canvas.width=w;g.canvas.height=h}
+  if(g.canvas.width!==w)g.canvas.width=w
+  if(g.canvas.height!==h)g.canvas.height=h
   w=g.drawingBufferWidth;h=g.drawingBufferHeight
   if(!w||!h||g.isContextLost())return
-  // Keep the canvas and final shading at output resolution. In Balanced the
-  // geometry pass uses a jittered sub-grid, then resolves against full-size history.
-  if(cfg.quality===1&&!cfg.record&&!r.lens?.showcase){
-    const factor=cfg.native?1:clamp(this.autoScale??1,.8,1)
-    w=Math.max(1,Math.round(w*factor));h=Math.max(1,Math.round(h*factor))
-  }
-  this.fx.resize(w,h,cfg.quality);if(mode===0)dashTexture(this,r)
+  // Native broadcast shots, recordings and showroom cards bypass adaptation.
+  const adaptive=mode!==5&&!cfg.native&&!cfg.record&&!r.lens?.showcase
+  const factor=adaptive?this.budget.scale:1
+  this.autoScale=factor
+  w=Math.max(1,Math.round(w*factor));h=Math.max(1,Math.round(h*factor))
+  this.fx.resize(w,h,cfg.quality)
+  if(!this.fx.active){w=g.drawingBufferWidth;h=g.drawingBufferHeight;this.autoScale=1}
+  if(mode===0)dashTexture(this,r)
   // The scene and post passes share slot 5 within WebGL2’s 16-unit budget.
   g.activeTexture(g.TEXTURE5);g.bindTexture(g.TEXTURE_2D,this.landscape);g.activeTexture(g.TEXTURE1)
 
   this.cullPoint=q;this.tier=cfg.quality;g.uniform1i(u.tier,this.tier)
   g.activeTexture(g.TEXTURE10);g.bindTexture(g.TEXTURE_2D,this.verge.atlas);g.activeTexture(g.TEXTURE1)
   if(wx.night>.001){
-    const towers=new Float32Array(32)
+    const towers=this.towerBuffer??=new Float32Array(32)
     for(let j=0;j<4;j++){
       let at=((Math.floor(((s%4309+4309)%4309)/36)+j-1+120)%120)*36
       for(let side of [-1,1]){
@@ -1975,7 +2025,7 @@ class Circuit {
   this.updateProbe(wx,r.elapsed)
   g.uniform1i(u.passMode,3)
   const lookBack=!!r.lookBack&&mode!==5&&!pitCam
-  let cars=r.cars.filter(a=>a===p||(!a.retired&&(r.lens?.aerial||local(a.s-s)>(mode===5?-200:lookBack||r.gear<0&&mode===3?-167:pitCam?-75:-14)&&local(a.s-s)<300))).sort((a,b)=>Math.abs(local(a.s-s))-Math.abs(local(b.s-s)))
+  let cars=r.cars.filter(a=>a===p||(!r.lens?.showcase&&!a.retired&&(r.lens?.aerial||local(a.s-s)>(mode===5?-200:lookBack||r.gear<0&&mode===3?-167:pitCam?-75:-14)&&local(a.s-s)<300))).sort((a,b)=>Math.abs(local(a.s-s))-Math.abs(local(b.s-s)))
   // At the fixed lens the tail of the field becomes the foreground.
   // Give the nearest cars full bodywork, tyres and contact shadows.
   // Bind the same wheel guns, jacks and tyre handoff to every visible stall.
@@ -1985,15 +2035,26 @@ class Circuit {
   for(const car of r.cars){
    const b=car===p?focusStop:car.pitState
    if(!b||car.retired||Math.abs(local(car.s-b.box))>46||Math.abs(local(b.box-focus))>[82,65,49][cfg.quality])continue
-   const stop={p:car,pit:true,pitRun:b,boxAt:b.box,team:teamOf(car.id,t),elapsed:r.elapsed}
+   const anchor=road(b.box,pitLayout.stall)
+   // Keep the whole crew, tools, jacks and walking space together in each view.
+   const bounds={x:anchor[12],y:anchor[13],z:anchor[14],dx:8,dy:5,dz:8}
+   const stop={p:car,pit:true,pitRun:b,boxAt:b.box,team:teamOf(car.id,t),elapsed:r.elapsed,anchor,bounds}
    const n=this.activeCrews.findIndex(o=>o.boxAt===b.box)
    if(n<0)this.activeCrews.push(stop)
    else if(Math.abs(local(car.s-b.box))<Math.abs(local(this.activeCrews[n].p.s-b.box)))this.activeCrews[n]=stop
   }
-  const fp=new Float32Array(24)
-  cars.forEach((a,i)=>{a.mat=a===p?vehicle:road(a.s,a.d,a.pitState?.lift||0,a.theta);if(i<6)fp.set([a.mat[12],a.mat[14],a.mat[8],a.mat[10]],i*4)})
+  const fp=this.footprints??=new Float32Array(24)
+  fp.fill(0)
+  const heights=this.heights??=new Float32Array(6)
+  for(let i=0;i<cars.length;i++){
+   const a=cars[i],m=a.mat=a===p?vehicle:road(a.s,a.d,a.pitState?.lift||0,a.theta)
+   if(i<6){
+    const j=i*4
+    fp[j]=m[12];fp[j+1]=m[14];fp[j+2]=m[8];fp[j+3]=m[10];heights[i]=m[13]
+   }
+  }
   g.uniform4fv(u['footprint[0]'],fp)
-  g.uniform1fv(u['carHeight[0]'],Float32Array.from({length:6},(_,i)=>cars[i]?.mat[13]??0))
+  g.uniform1fv(u['carHeight[0]'],heights)
   if((this.frame++%3===0||r.gear<0||this.lastCamera!==0||this.activeCrews.length)&&mode===0&&!lookBack){
     g.bindTexture(g.TEXTURE_2D,this.blank);g.bindFramebuffer(g.FRAMEBUFFER,this.fb);g.viewport(0,0,384,108)
     g.clearColor(.42,.53,.69,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
@@ -2005,10 +2066,11 @@ class Circuit {
      const d=local(a.s-s)
      if(a===p||a.retired||d>=-2||d<=-118)continue
      const b=a.pitState,m=road(a.s,a.d,b?.lift||0,a.theta)
+     if(!this.carInView(m,rearVP))continue
      if(b?.changing)this.draw('car'+seat(a.id,t),m,teamOf(a.id,t))
      else this.draw('lod'+teamOf(a.id,t),m)
     }
-    for(const stop of this.activeCrews)if(local(stop.boxAt-s)<1)serviceCrew(this,stop,stop.team,true)
+    for(const stop of this.activeCrews)if(local(stop.boxAt-s)<1&&this.inView(stop.bounds,rearVP))serviceCrew(this,stop,stop.team,true)
     this.fx.precipitation(rearVP,pos,wx,r.elapsed,2,384,108,[p.v*Math.sin(q.a),0,p.v*Math.cos(q.a)])
     g.useProgram(this.program);g.bindFramebuffer(g.FRAMEBUFFER,null)
   }
@@ -2016,7 +2078,7 @@ class Circuit {
   if(shadows)this.sunPass(p,cars,cfg)
   g.bindTexture(g.TEXTURE_2D,this.rear);g.viewport(0,0,w,h)
   g.bindFramebuffer(g.FRAMEBUFFER,null)
-  g.clearColor(.13,.17,.21,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
+  if(!this.fx.active){g.clearColor(.13,.17,.21,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)}
   let eye,target,fov=(61+4*clamp(p.v/92))*Math.PI/180
   if(mode===5){
    eye=r.lens.eye;target=r.lens.aim;fov=r.lens.fov
@@ -2055,7 +2117,9 @@ class Circuit {
   }
   g.uniform3fv(u.eye,eye);g.uniformMatrix4fv(u.vp,false,this.vp)
   if(wx.night>.05){
-   let lights=new Float32Array(32),used=0,reverse=r.gear<0&&mode===3
+   const lights=this.lightBuffer??=new Float32Array(32)
+   lights.fill(0)
+   let used=0,reverse=r.gear<0&&mode===3
    let origin=(s%4309+4309)%4309
    let base=reverse?Math.floor(origin/36)*36:Math.ceil(origin/36)*36
    for(let i=0;i<6&&used<8;i++){
@@ -2071,7 +2135,8 @@ class Circuit {
    }
    g.uniform4fv(u['lamps[0]'],lights)
   }
-  const wakes=new Float32Array(24)
+  const wakes=this.wakeBuffer??=new Float32Array(24)
+  wakes.fill(0)
   let wake=0
   for(let a of cars){
    if(wake>=6||a===p&&mode!==3&&mode!==5||a.v<2||local(a.s-s)>79)continue
@@ -2083,26 +2148,32 @@ class Circuit {
   if(mirrorWet){
    let base=road(s,p.d),normal=norm(base.slice(4,7)),height=-dot(normal,point(base))
    g.uniform4f(u.plane,...normal,height)
+   // Cull against the same road-plane reflection used in the vertex shader.
+   const reflect=move(),plane=[...normal,height]
+   for(let j=0;j<4;j++)for(let i=0;i<3;i++)reflect[4*j+i]-=2*normal[i]*plane[j]
+   const reflectedVP=mul2(this.vp,reflect)
    g.activeTexture(g.TEXTURE3);g.bindTexture(g.TEXTURE_2D,this.blank)
    g.bindFramebuffer(g.FRAMEBUFFER,this.reflectFB);g.viewport(0,0,[960,480,320][cfg.quality],[540,270,180][cfg.quality])
    g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
    g.uniform1i(u.passMode,2)
    g.uniformMatrix4fv(u.model,false,move());g.uniform4f(u.detail,0,0,0,0)
-   for(let {light:[i,n],k} of this.sections){
-     let d=local(k-s)*(mode===3&&r.gear<0?-1:1);if(k<0||d< -72||d>[210,155,107][cfg.quality])continue
+   for(const section of this.sections){
+     const {light:[i,n],k}=section
+     let d=local(k-s)*(mode===3&&r.gear<0?-1:1);if(k<0||d< -72||d>[210,155,107][cfg.quality]||!n||!this.inView(section,reflectedVP))continue
      g.drawElements(g.TRIANGLES,n,g.UNSIGNED_INT,i*4)
    }
-   this.verge.draw(this,s,2)
-   for(let a of cars)if((a!==p||mode===3||mode===5)&&local(a.s-s)<80)this.draw('lod'+teamOf(a.id,t),a.mat)
-   for(const stop of this.activeCrews)if(Math.abs(local(stop.boxAt-s))<35)serviceCrew(this,stop,stop.team,true)
+   this.verge.draw(this,s,2,reflectedVP)
+   for(let a of cars)if((a!==p||mode===3||mode===5)&&Math.abs(local(a.s-s))<80&&this.carInView(a.mat,reflectedVP))this.draw('lod'+teamOf(a.id,t),a.mat)
+   for(const stop of this.activeCrews)if(Math.abs(local(stop.boxAt-s))<35&&this.inView(stop.bounds,reflectedVP))serviceCrew(this,stop,stop.team,true)
    this.sky(4);g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,this.reflectMap)
    g.activeTexture(g.TEXTURE1);g.viewport(0,0,w,h)
   }
-  this.fx.begin();g.uniform1i(u.passMode,0);this.track(focus,false)
+  this.fx.begin();g.uniform1i(u.passMode,0)
   this.spray=[];this.inCar=mode===0&&!lookBack
   for(let a of cars){
    let player=a===p,d=local(a.s-s),m=a.mat,j=seat(a.id,t),c=lineUp[j]
 
+   if(!player&&!this.carInView(m,this.vp))continue
    if(!player&&!a.pitState?.time&&Math.abs(local(a.s-focus))>(mode===5?[59,37,26][cfg.quality]:[65,32,21][cfg.quality])){this.draw('lod'+c,m);continue}
    if(mode===2&&player&&!lookBack)continue
    this.hero=player&&cfg.quality!==2||cfg.quality===0&&Math.abs(d)<12
@@ -2132,6 +2203,8 @@ class Circuit {
     this.draw('arm'+t,matrix(x,y,z,elbow))
    }
   }
+  // Opaque cars and cockpit populate depth before shading the road behind them.
+  this.track(focus,false)
   if(r.phase==='rollingLights')for(let j=0;j<3;j++){
     let sign=j===0?-1:1,time=r.stop>0?0:Math.max(0,r.timer-j*.18-.23),run=clamp(time*2.8),stride=time*12.2+1.92*j,step=Math.sin(stride)*run
     let hips=road(s+(j===2?5.55:3.5),p.d+sign*(1.26+Math.min(6,1.97*time*run)+(j===2?1.04:0)),.839+step*step*.031,-sign*(.14+1.405*run))
@@ -2157,7 +2230,7 @@ class Circuit {
       this.draw('spark',m)
     }
   }
-  for(const stop of this.activeCrews)serviceCrew(this,stop,stop.team)
+  for(const stop of this.activeCrews)if(this.inView(stop.bounds,this.vp))serviceCrew(this,stop,stop.team)
   this.sky(1)
   g.activeTexture(g.TEXTURE10);g.bindTexture(g.TEXTURE_2D,this.fx.targets[1].tex);g.activeTexture(g.TEXTURE1)
   this.fx.end(this,cars,r,cfg,mode,eye)

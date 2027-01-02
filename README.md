@@ -25,6 +25,10 @@ Use a current browser with JavaScript, WebGL 2, WebAssembly and hardware acceler
 | F / Esc | Toggle fullscreen or pause the race |
 | F1 | Show the control guide |
 
+## Frame pacing
+
+Press **T** during a race to see the frame rate, internal rendering dimensions and percentage of output resolution. The game adjusts the 3D scene in steps when frame times stay high and restores detail after sustained recovery. The interface stays at its normal resolution. The 500 Hz driving simulation, 22-car field and race timing are independent of the graphics preset.
+
 ## Pit stops and results
 
 All teams can pit for tyres and repairs. Pit assist drives to your team's box and returns control at the white exit line. Cars that have finished continue on track while their race times stay fixed.

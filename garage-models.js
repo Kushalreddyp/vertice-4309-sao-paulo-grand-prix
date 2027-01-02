@@ -84,6 +84,10 @@ function dashTexture(view,r){
  if(!view.dash){
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=300
   view.dash=canvas.getContext('2d');view.dashMap=g.createTexture()
+  g.activeTexture(g.TEXTURE6);g.bindTexture(g.TEXTURE_2D,view.dashMap)
+  g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,512,300)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+  g.activeTexture(g.TEXTURE1)
  }
  const c=view.dash
  if(view.dashTime===Math.floor(r.elapsed*30)&&view.dashRace===r)return
@@ -100,7 +104,6 @@ function dashTexture(view,r){
  c.fillStyle='#132629';c.fillRect(6,221,500,61);c.fillStyle='#60efca';c.fillRect(6,284,125*r.ers,9)
  type(r.pit?'PIT   '+r.limit:r.p.attack?'OVERTAKE':'DELTA   '+r.delta.toFixed(3),256,264,38,'#daedff','center')
  g.activeTexture(g.TEXTURE6);g.bindTexture(g.TEXTURE_2D,view.dashMap)
- g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,c.canvas)
- g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+ g.texSubImage2D(g.TEXTURE_2D,0,0,0,g.RGBA,g.UNSIGNED_BYTE,c.canvas)
  g.activeTexture(g.TEXTURE1)
 }
